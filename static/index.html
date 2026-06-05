@@ -26,8 +26,7 @@
       </div>
       <div class="actions">
         <button id="btnRefresh">刷新</button>
-        <button id="btnExport">导出当前表</button>
-        <button id="btnBackup">同步备份发送版</button>
+        <button id="btnExport">导出主控表 Excel</button>
       </div>
     </header>
 
@@ -273,12 +272,15 @@
 
     <section id="tab-scoring" class="panel hidden">
       <h2>评分体系</h2>
-      <p class="hint">当前版本先保留固定权重：需求30%、BSR20%、销售额15%、评论壁垒20%、人工判断15%。下一步可以在这里做成可编辑权重。</p>
+      <p class="hint">把销量、销售额、BSR、利润、评论壁垒、竞品卖家数、适配车型、改装赛道、关键词趋势和人工判断整合成可调权重评分。权重会自动归一到 100%。</p>
       <div class="inlineForm">
         <input id="scoreVersion" placeholder="评分版本名，如 ignition-v1" />
         <input id="scoreNotes" placeholder="备注，如 加重车型适配和供应链" />
         <button id="btnSaveScore">保存当前评分版本</button>
       </div>
+      <div id="scoreWeights" class="scoreWeights"></div>
+      <h3>当前评分预览</h3>
+      <div id="scorePreviewTable"></div>
       <pre id="scoreResult"></pre>
       <h3>评分历史</h3>
       <div id="scoreHistoryTable"></div>
@@ -286,7 +288,12 @@
 
     <section id="tab-files" class="panel hidden">
       <h2>文件库</h2>
-      <h3>发送备份</h3>
+      <details class="dangerBox">
+        <summary>高级备份：生成 ZIP 包</summary>
+        <p class="hint">一般只需要“导出主控表 Excel”。ZIP 包用于整包迁移或发给技术人员排查问题。</p>
+        <button id="btnBackup" class="secondary" type="button">生成高级 ZIP 备份</button>
+      </details>
+      <h3>归档/旧备份</h3>
       <div id="backupTable"></div>
       <h3>上传文件</h3>
       <div id="fileTable"></div>

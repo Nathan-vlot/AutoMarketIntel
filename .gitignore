@@ -1,11 +1,36 @@
 .venv/
+venv/
+env/
 __pycache__/
-data/uploads/
-data/backups/
+**/__pycache__/
+*.py[cod]
+*$py.class
+
+# Local runtime data
 data/cache_inbox/
+data/uploads/*
+data/exports/*
 data/outputs/
 data/version_backups/
+data/backups/
+data/*.zip
+data/archive/*
+data/database/*.sqlite
+data/database/*.sqlite-*
+
+# Keep legacy stable database and empty folder placeholders.
 !data/product_selection.sqlite
-*.pyc
+!data/archive/
+!data/archive/**/
+!data/**/.gitkeep
+
+# Logs and local run artifacts
+*.log
 init_log.txt
 _run_log.txt
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import html
 import urllib.request
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,12 +30,17 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 CACHE_DIR = DATA_DIR / "cache_inbox"
 UNMATCHED_DIR = UPLOAD_DIR / "_unmatched_asin"
 OUTPUT_DIR = DATA_DIR / "outputs"
-BACKUP_DIR = DATA_DIR / "backups"
+EXPORT_DIR = DATA_DIR / "exports"
+ARCHIVE_DIR = DATA_DIR / "archive"
 DB_PATH = DATA_DIR / "product_selection.sqlite"
-REPORT_PATH = OUTPUT_DIR / "product_selection_master.xlsx"
+CANONICAL_DB_PATH = DATA_DIR / "database" / "automarketintel.sqlite"
+REPORT_PATH = EXPORT_DIR / f"AutoMarketIntel_Master_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
 
-for folder in [DATA_DIR, UPLOAD_DIR, CACHE_DIR, UNMATCHED_DIR, OUTPUT_DIR, BACKUP_DIR]:
+for folder in [DATA_DIR, UPLOAD_DIR, CACHE_DIR, UNMATCHED_DIR, OUTPUT_DIR, EXPORT_DIR, ARCHIVE_DIR]:
     folder.mkdir(parents=True, exist_ok=True)
+
+if DB_PATH.exists() and not CANONICAL_DB_PATH.exists():
+    shutil.copy2(DB_PATH, CANONICAL_DB_PATH)
 
 app = FastAPI(title="Product Selection Console")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -282,10 +288,60 @@ def init_db() -> None:
                 bsr_score real,
                 revenue_score real,
                 review_barrier_score real,
+                profit_score real,
+                seller_competition_score real,
+                fitment_score real,
+                lane_score real,
+                keyword_score real,
                 manual_score real,
                 rank_no integer,
-                notes text
+                notes text,
+                weights_json text
             );
+            create table if not exists score_weight_profiles (
+                id integer primary key autoincrement,
+                profile_name text unique,
+                weights_json text,
+                updated_at text
+            );
+            create table if not exists review_issues (
+                id integer primary key autoincrement,
+                asin text,
+                review_rating real,
+                review_text text,
+                issue_type text,
+                issue_severity text,
+                issue_summary text,
+                opportunity_hint text,
+                source_file text,
+                created_at text
+            );
+            create table if not exists suppliers (
+                id integer primary key autoincrement,
+                asin text,
+                supplier_name text,
+                supplier_channel text,
+                estimated_cost real,
+                moq real,
+                lead_time text,
+                supply_difficulty text,
+                customization_available text,
+                notes text,
+                created_at text
+            );
+            create index if not exists idx_product_snapshots_asin on product_snapshots(asin);
+            create index if not exists idx_sales_history_asin_period on sales_history(asin, period);
+            create index if not exists idx_bsr_history_asin_observed on bsr_history(asin, observed_at);
+            create index if not exists idx_keyword_history_asin_observed on keyword_history(asin, observed_at);
+            create index if not exists idx_manual_entries_asin_created on manual_entries(asin, created_at);
+            create index if not exists idx_text_entries_asin_created on text_entries(asin, created_at);
+            create index if not exists idx_core_data_entries_asin_created on core_data_entries(asin, created_at);
+            create index if not exists idx_product_edits_asin on product_edits(asin);
+            create index if not exists idx_score_history_asin_date on score_history(asin, score_date);
+            create index if not exists idx_source_files_imported_at on source_files(imported_at);
+            create index if not exists idx_ocr_summary_imported_at on ocr_summary(imported_at);
+            create index if not exists idx_review_issues_asin_created on review_issues(asin, created_at);
+            create index if not exists idx_suppliers_asin_created on suppliers(asin, created_at);
             """
         )
         edit_cols = {row["name"] for row in conn.execute("pragma table_info(product_edits)").fetchall()}
@@ -338,6 +394,18 @@ def init_db() -> None:
         for col, col_type in text_extra_cols.items():
             if col not in text_cols:
                 conn.execute(f"alter table text_entries add column {col} {col_type}")
+        score_cols = {row["name"] for row in conn.execute("pragma table_info(score_history)").fetchall()}
+        score_extra_cols = {
+            "profit_score": "real",
+            "seller_competition_score": "real",
+            "fitment_score": "real",
+            "lane_score": "real",
+            "keyword_score": "real",
+            "weights_json": "text",
+        }
+        for col, col_type in score_extra_cols.items():
+            if col not in score_cols:
+                conn.execute(f"alter table score_history add column {col} {col_type}")
 
 
 init_db()
@@ -1274,6 +1342,56 @@ def latest_by_asin(rows: list[dict[str, Any]], date_key: str = "created_at") -> 
     return result
 
 
+DEFAULT_SCORE_WEIGHTS: dict[str, float] = {
+    "demand": 22,
+    "revenue": 12,
+    "bsr": 14,
+    "profit": 16,
+    "review_barrier": 8,
+    "seller_competition": 8,
+    "fitment": 7,
+    "lane": 5,
+    "keyword": 5,
+    "manual": 3,
+}
+
+SCORE_WEIGHT_LABELS: dict[str, str] = {
+    "demand": "销量",
+    "revenue": "销售额",
+    "bsr": "BSR",
+    "profit": "利润",
+    "review_barrier": "评论壁垒",
+    "seller_competition": "竞品卖家数",
+    "fitment": "适配车型",
+    "lane": "改装赛道",
+    "keyword": "关键词趋势",
+    "manual": "人工判断",
+}
+
+
+def normalize_score_weights(weights: dict[str, Any] | None = None) -> dict[str, float]:
+    merged = DEFAULT_SCORE_WEIGHTS.copy()
+    for key, value in (weights or {}).items():
+        if key in merged:
+            parsed = number(value)
+            if parsed is not None and parsed >= 0:
+                merged[key] = parsed
+    total = sum(merged.values())
+    if total <= 0:
+        return DEFAULT_SCORE_WEIGHTS.copy()
+    return {key: round(value * 100 / total, 4) for key, value in merged.items()}
+
+
+def current_score_weights() -> dict[str, float]:
+    rows = query("select weights_json from score_weight_profiles where profile_name='default' limit 1")
+    if not rows:
+        return normalize_score_weights()
+    try:
+        return normalize_score_weights(json.loads(rows[0].get("weights_json") or "{}"))
+    except json.JSONDecodeError:
+        return normalize_score_weights()
+
+
 def next_month(period: str) -> str:
     match = re.fullmatch(r"(20\d{2})-(\d{1,2})", str(period or ""))
     if not match:
@@ -1521,7 +1639,8 @@ def build_product_library() -> list[dict[str, Any]]:
     return rows
 
 
-def calc_scores() -> list[dict[str, Any]]:
+def calc_scores(weights: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    active_weights = normalize_score_weights(weights or current_score_weights())
     products = query(
         """
         select asin,
@@ -1544,11 +1663,28 @@ def calc_scores() -> list[dict[str, Any]]:
     )
     manuals = query(
         """
-        select asin, product_name, modification_lane, vehicle_fitment, source_channel,
-               price, estimated_monthly_sales, self_score, supply_score, risk_score, notes
+        select id, asin, product_name, modification_lane, vehicle_fitment, source_channel,
+               price, estimated_monthly_sales, self_score, supply_score, risk_score, notes, created_at
         from manual_entries
         """
     )
+    text_latest = latest_by_asin(query("select * from text_entries order by created_at asc"), "created_at")
+    core_latest = latest_by_asin(query("select * from core_data_entries order by created_at asc"), "created_at")
+    keyword_agg = {
+        str(row.get("asin") or "").upper(): row
+        for row in query(
+            """
+            select asin,
+                   count(*) as keyword_rows,
+                   max(search_volume) as max_search_volume,
+                   sum(coalesce(search_volume,0)) as total_search_volume,
+                   avg(traffic_share) as avg_traffic_share
+            from keyword_history
+            where asin is not null and asin <> ''
+            group by asin
+            """
+        )
+    }
     sales_agg = query(
         """
         select asin,
@@ -1587,12 +1723,31 @@ def calc_scores() -> list[dict[str, Any]]:
         base = by_asin.setdefault(asin, {"asin": asin})
         for key in [
             "amazon_title", "brand", "category_path", "price", "monthly_sales", "monthly_revenue",
-            "small_bsr", "large_bsr", "rating_avg", "review_count", "modification_lane", "vehicle_fitment"
+            "small_bsr", "large_bsr", "rating_avg", "review_count", "modification_lane", "vehicle_fitment",
+            "fitment_years", "fitment_models", "replace_part_numbers", "notes"
         ]:
             value = edit.get(key)
             if value not in [None, ""]:
                 target_key = "title" if key == "amazon_title" else key
                 base[target_key] = value
+    for asin, text in text_latest.items():
+        base = by_asin.setdefault(asin, {"asin": asin})
+        for key in [
+            "title", "brand", "price", "monthly_sales", "monthly_revenue", "small_bsr", "large_bsr",
+            "rating_avg", "rating_count", "review_count", "seller_count", "days_live",
+            "fitment_years", "fitment_models", "replace_part_numbers", "total_keywords",
+            "organic_keywords", "ppc_keywords", "keyword_distribution", "estimated_monthly_profit",
+            "true_profit_per_unit_est", "true_margin_est", "true_monthly_profit_est"
+        ]:
+            value = text.get(key)
+            if base.get(key) in [None, ""] and value not in [None, ""]:
+                base[key] = value
+    for asin, core in core_latest.items():
+        base = by_asin.setdefault(asin, {"asin": asin})
+        for key in ["monthly_sales", "monthly_revenue", "price", "review_count", "rating_avg", "category_path", "brand", "traffic_keywords"]:
+            value = core.get(key)
+            if base.get(key) in [None, ""] and value not in [None, ""]:
+                base[key] = value
     for m in manuals:
         asin = (m["asin"] or f"MANUAL-{m['id'] if 'id' in m else len(by_asin)+1}").upper()
         base = by_asin.setdefault(asin, {"asin": asin})
@@ -1614,32 +1769,83 @@ def calc_scores() -> list[dict[str, Any]]:
     revenue_vals = [r.get("monthly_revenue") for r in rows if r.get("monthly_revenue") is not None]
     bsr_vals = [r.get("small_bsr") or r.get("large_bsr") for r in rows if (r.get("small_bsr") or r.get("large_bsr")) is not None]
     review_vals = [r.get("review_count") or r.get("rating_count") for r in rows if (r.get("review_count") or r.get("rating_count")) is not None]
+    seller_vals = [r.get("seller_count") for r in rows if r.get("seller_count") is not None]
+    profit_vals = [
+        r.get("true_monthly_profit_est") or r.get("estimated_monthly_profit") or r.get("true_margin_est") or r.get("true_profit_per_unit_est")
+        for r in rows
+        if (r.get("true_monthly_profit_est") or r.get("estimated_monthly_profit") or r.get("true_margin_est") or r.get("true_profit_per_unit_est")) is not None
+    ]
+    keyword_vals: list[float] = []
+    for r in rows:
+        asin = str(r.get("asin") or "").upper()
+        k = keyword_agg.get(asin, {})
+        value = (
+            r.get("total_keywords")
+            or k.get("total_search_volume")
+            or k.get("keyword_rows")
+        )
+        if value is not None:
+            keyword_vals.append(value)
 
     def norm(v: Any, vals: list[float], inverse: bool = False) -> float:
-        if v is None or not vals:
+        parsed = [number(x) for x in vals]
+        parsed_vals = [x for x in parsed if x is not None]
+        parsed_v = number(v)
+        if parsed_v is None or not parsed_vals:
             return 0.0
-        lo, hi = min(vals), max(vals)
-        score = 1.0 if math.isclose(lo, hi) else (float(v) - lo) / (hi - lo)
+        lo, hi = min(parsed_vals), max(parsed_vals)
+        score = 1.0 if math.isclose(lo, hi) else (parsed_v - lo) / (hi - lo)
         score = max(0, min(1, score))
         return 1 - score if inverse else score
 
     for r in rows:
+        asin = str(r.get("asin") or "").upper()
         bsr = r.get("small_bsr") or r.get("large_bsr")
         reviews = r.get("review_count") or r.get("rating_count")
+        sellers = r.get("seller_count")
+        profit_value = r.get("true_monthly_profit_est") or r.get("estimated_monthly_profit") or r.get("true_margin_est") or r.get("true_profit_per_unit_est")
+        fitment_text = " ".join(
+            str(r.get(key) or "")
+            for key in ["vehicle_fitment", "fitment_years", "fitment_models", "replace_part_numbers"]
+        ).strip()
+        lane_text = str(r.get("modification_lane") or r.get("category_path") or "").strip()
+        keyword_info = keyword_agg.get(asin, {})
+        keyword_value = r.get("total_keywords") or keyword_info.get("total_search_volume") or keyword_info.get("keyword_rows")
         manual = ((float(r.get("manual_self_score") or 3) + float(r.get("manual_supply_score") or 3) + (6 - float(r.get("manual_risk_score") or 3))) / 15)
         r["demand_score"] = round(norm(r.get("monthly_sales"), sales_vals) * 100, 1)
         r["bsr_score"] = round(norm(bsr, bsr_vals, True) * 100, 1)
         r["revenue_score"] = round(norm(r.get("monthly_revenue"), revenue_vals) * 100, 1)
         r["review_barrier_score"] = round(norm(reviews, review_vals, True) * 100, 1)
+        r["profit_score"] = round(norm(profit_value, profit_vals) * 100, 1)
+        r["seller_competition_score"] = round(norm(sellers, seller_vals, True) * 100, 1)
+        r["fitment_score"] = 0
+        if fitment_text:
+            token_count = len(re.findall(r"[A-Za-z0-9-]{2,}", fitment_text))
+            part_bonus = 15 if r.get("replace_part_numbers") else 0
+            r["fitment_score"] = round(min(100, 35 + token_count * 4 + part_bonus), 1)
+        r["lane_score"] = 70 if lane_text else 0
+        if lane_text and (r.get("monthly_sales") or r.get("monthly_revenue")):
+            r["lane_score"] = 100
+        r["keyword_score"] = round(norm(keyword_value, keyword_vals) * 100, 1)
         r["manual_score"] = round(manual * 100, 1)
+        components = {
+            "demand": r["demand_score"],
+            "revenue": r["revenue_score"],
+            "bsr": r["bsr_score"],
+            "profit": r["profit_score"],
+            "review_barrier": r["review_barrier_score"],
+            "seller_competition": r["seller_competition_score"],
+            "fitment": r["fitment_score"],
+            "lane": r["lane_score"],
+            "keyword": r["keyword_score"],
+            "manual": r["manual_score"],
+        }
         r["opportunity_score"] = round(
-            r["demand_score"] * 0.30
-            + r["bsr_score"] * 0.20
-            + r["revenue_score"] * 0.15
-            + r["review_barrier_score"] * 0.10
-            + r["manual_score"] * 0.25,
+            sum(components[key] * active_weights[key] / 100 for key in active_weights),
             1,
         )
+        r["score_weights"] = active_weights
+        r["score_weight_summary"] = " / ".join(f"{SCORE_WEIGHT_LABELS[key]}{active_weights[key]:g}%" for key in active_weights)
         r["custom_name"] = r.get("custom_name", "")
         r["amazon_title"] = r.get("amazon_title") or r.get("title") or ""
     return sorted(rows, key=lambda x: x.get("opportunity_score", 0), reverse=True)
@@ -1680,58 +1886,462 @@ def ranking_view(mode: str = "opportunity") -> list[dict[str, Any]]:
     return rows
 
 
-def export_report() -> Path:
-    scores = pd.DataFrame(calc_scores())
-    product_library = pd.DataFrame(build_product_library())
-    files = pd.DataFrame(query("select * from source_files order by imported_at desc"))
-    ocr = pd.DataFrame(query("select file_name,text_count,avg_confidence,asins,prices,bsr_values,full_text,imported_at from ocr_summary order by imported_at desc"))
-    manual = pd.DataFrame(query("select * from manual_entries order by created_at desc"))
-    text_entries = pd.DataFrame(query("select * from text_entries order by created_at desc"))
-    core_data = pd.DataFrame(query("select * from core_data_entries order by created_at desc"))
-    keywords = pd.DataFrame(query("select * from keyword_history order by imported_at desc, search_volume desc"))
-    score_history = pd.DataFrame(query("select * from score_history order by score_date desc, rank_no asc"))
-    with pd.ExcelWriter(REPORT_PATH, engine="openpyxl") as writer:
-        pd.DataFrame(
-            [
-                ["\u4f7f\u7528\u65b9\u5f0f", "\u7f51\u9875\u5185\u4e0a\u4f20\u6587\u4ef6\u3001\u8fd0\u884c OCR\u3001\u5f55\u5165\u975e\u4e9a\u9a6c\u900a\u6570\u636e\uff1b\u672c\u6587\u4ef6\u7528\u4e8e\u6c47\u62a5\u548c\u590d\u5236\u3002"],
-                ["\u6570\u636e\u6587\u4ef6\u5939", str(DATA_DIR)],
-                ["\u6570\u636e\u5e93", str(DB_PATH)],
-                ["\u751f\u6210\u65f6\u95f4", now()],
-            ],
-            columns=["\u9879\u76ee", "\u8bf4\u660e"],
-        ).to_excel(writer, sheet_name="\u4f7f\u7528\u8bf4\u660e", index=False)
-        product_library.to_excel(writer, sheet_name="ASIN\u4ea7\u54c1\u5e93", index=False)
-        scores.to_excel(writer, sheet_name="\u9009\u54c1\u6392\u884c\u699c", index=False)
-        scores.head(80).to_excel(writer, sheet_name="\u9886\u5bfc\u6458\u8981Top80", index=False)
-        manual.to_excel(writer, sheet_name="\u4eba\u5de5\u5f55\u5165", index=False)
-        core_data.to_excel(writer, sheet_name="\u6838\u5fc3\u6570\u636e\u6e90", index=False)
-        text_entries.to_excel(writer, sheet_name="\u7c98\u8d34\u6587\u672c\u89e3\u6790", index=False)
-        keywords.to_excel(writer, sheet_name="\u5173\u952e\u8bcd\u5386\u53f2", index=False)
-        score_history.to_excel(writer, sheet_name="\u8bc4\u5206\u5386\u53f2", index=False)
-        ocr.to_excel(writer, sheet_name="\u622a\u56feOCR", index=False)
-        files.to_excel(writer, sheet_name="\u6587\u4ef6\u5e93", index=False)
+EXPORT_SHEET_PURPOSES = {
+    "00_README": "说明本 Excel 的用途、导出时间、数据来源和阅读顺序。",
+    "01_Product_Master_View": "一行一个 ASIN 的人工阅读总表，适合选品会议、供应链沟通和人工补充。",
+    "02_Selection_Scorecard": "选品评分卡，展示总分、排名和各评分维度。",
+    "03_Category_View": "按类目/赛道聚合的视图，用来观察赛道规模和平均机会分。",
+    "04_Sales_History": "已导入 SQLite 的销量历史，不重新读取原始 Excel。",
+    "05_BSR_History": "已导入 SQLite 的 BSR 历史。",
+    "06_Keyword_History": "关键词搜索量、排名、流量和购买数据。",
+    "07_Review_Issues": "差评/问题点证据层，用于发现改良机会。",
+    "08_Supplier_Notes": "供应链判断、成本、MOQ、交期和难度记录。",
+    "09_Source_Files": "上传文件登记表，用来追溯数据来源。",
+    "10_Raw_Text_Parsed": "粘贴文本解析结果，作为产品字段和利润估算的证据层。",
+    "11_OCR_Raw": "截图 OCR 识别结果，作为截图证据层。",
+    "12_Data_Dictionary": "Sheet 用途和核心字段中英文解释。",
+}
 
-    wb = load_workbook(REPORT_PATH)
+
+FIELD_LABELS = {
+    "item": "项目",
+    "description": "说明",
+    "sheet_name": "Sheet名称",
+    "field_name": "英文字段名",
+    "chinese_name": "中文名称",
+    "asin": "ASIN",
+    "title": "标题",
+    "brand": "品牌",
+    "product_title": "产品标题",
+    "product_type": "产品类型",
+    "modification_lane": "改装赛道",
+    "vehicle_fitment": "适配车型",
+    "fitment_years": "适配年份",
+    "fitment_models": "适配车型明细",
+    "oe_part_numbers": "OE替换编号",
+    "replace_part_numbers": "替换编号",
+    "price": "售价",
+    "monthly_sales": "月销量",
+    "monthly_revenue": "月销售额",
+    "bsr_main": "大类BSR",
+    "bsr_sub": "小类BSR",
+    "rating_avg": "评分",
+    "review_count": "评论数",
+    "seller_count": "卖家数",
+    "launch_date": "上架日期",
+    "days_live": "上架天数",
+    "gross_margin": "毛利率",
+    "estimated_monthly_profit": "估算月利润",
+    "fba_fees": "FBA费用",
+    "estimated_profit": "估算利润",
+    "true_margin": "真实利润率",
+    "true_margin_est": "真实利润率估算",
+    "opportunity_score": "机会分",
+    "risk_score": "风险分",
+    "status": "状态",
+    "next_action": "下一步动作",
+    "notes": "备注",
+    "amazon_url": "Amazon链接",
+    "source_files_count": "来源文件数",
+    "last_updated": "最后更新",
+    "rank_no": "排名",
+    "score_version": "评分版本",
+    "score_date": "评分时间",
+    "demand_score": "需求分",
+    "competition_score": "竞争分",
+    "profit_score": "利润分",
+    "fitment_score": "适配分",
+    "review_opportunity_score": "评论机会分",
+    "supply_score": "供应链分",
+    "total_score": "总分",
+    "category": "类目/赛道",
+    "asin_count": "ASIN数量",
+    "avg_score": "平均机会分",
+    "period": "周期",
+    "period_type": "周期类型",
+    "units": "销量",
+    "revenue": "销售额",
+    "observed_at": "观察日期",
+    "snapshot_date": "快照日期",
+    "keyword": "关键词",
+    "keyword_cn": "中文关键词",
+    "search_volume": "搜索量",
+    "aba_rank": "ABA排名",
+    "natural_rank": "自然排名",
+    "ad_rank": "广告排名",
+    "traffic_share": "流量占比",
+    "purchase_volume": "购买量",
+    "click_volume": "点击量",
+    "product_count": "商品数",
+    "review_rating": "评论星级",
+    "review_text": "评论原文",
+    "issue_type": "问题类型",
+    "issue_severity": "严重程度",
+    "issue_summary": "问题摘要",
+    "opportunity_hint": "机会提示",
+    "supplier_name": "供应商",
+    "supplier_channel": "供应商渠道",
+    "estimated_cost": "估算成本",
+    "moq": "MOQ",
+    "lead_time": "交期",
+    "supply_difficulty": "供应难度",
+    "customization_available": "可否定制",
+    "source_file": "来源文件",
+    "file_name": "文件名",
+    "file_type": "文件类型",
+    "original_path": "原始路径",
+    "stored_path": "归档路径",
+    "file_size": "文件大小",
+    "imported_status": "导入状态",
+    "imported_at": "导入时间",
+    "text_count": "识别行数",
+    "avg_confidence": "平均置信度",
+    "asins": "识别ASIN",
+    "prices": "识别价格",
+    "bsr_values": "识别BSR",
+    "full_text": "OCR全文",
+    "raw_text": "原始文本",
+    "created_at": "创建时间",
+}
+
+
+FIELD_NOTES = {
+    "asin": "Amazon Standard Identification Number, one product candidate key.",
+    "product_title": "Best readable product title merged from Amazon title, pasted text, snapshot, or manual correction.",
+    "product_type": "Internal product type. Empty when legacy data has not supplied it.",
+    "modification_lane": "Automotive aftermarket lane such as lighting, suspension, cooling, or ignition.",
+    "vehicle_fitment": "Human-readable fitment summary.",
+    "oe_part_numbers": "OE or replacement part numbers parsed from text or manually edited.",
+    "bsr_main": "Main category BSR. Smaller is generally better.",
+    "bsr_sub": "Subcategory BSR. Smaller is generally better.",
+    "estimated_profit": "Best available estimated monthly or per-unit profit from imported parsed data.",
+    "true_margin": "Best available true margin estimate after cost, FBA, referral, freight, duty, and ads.",
+    "opportunity_score": "Current weighted opportunity score generated from SQLite data.",
+    "risk_score": "Manual risk score if available. Higher legacy risk means more caution.",
+    "next_action": "Manual next step field. Empty until the workflow starts recording it.",
+    "source_files_count": "Count of uploaded source records linked by ASIN or source path/name.",
+    "item": "README item name.",
+    "description": "Human-readable description.",
+    "title": "Raw parsed title from pasted text or imported source.",
+    "replace_part_numbers": "Replacement part numbers parsed from pasted text.",
+    "estimated_monthly_profit": "Estimated monthly profit from parsed imported data.",
+    "true_margin_est": "Estimated true margin after major landed and Amazon costs.",
+}
+
+
+def export_path() -> Path:
+    return EXPORT_DIR / f"AutoMarketIntel_Master_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+
+
+def rows_to_df(rows: list[dict[str, Any]], columns: list[str]) -> pd.DataFrame:
+    return pd.DataFrame([{col: row.get(col, "") for col in columns} for row in rows], columns=columns)
+
+
+def write_two_header_sheet(writer: pd.ExcelWriter, sheet_name: str, rows: list[dict[str, Any]], columns: list[str]) -> None:
+    ws = writer.book.create_sheet(sheet_name)
+    ws.freeze_panes = "A3"
     header_fill = PatternFill("solid", fgColor="1F4E78")
-    for ws in wb.worksheets:
-        ws.freeze_panes = "A2"
-        ws.auto_filter.ref = ws.dimensions
-        for c in ws[1]:
-            c.fill = header_fill
-            c.font = Font(color="FFFFFF", bold=True)
-            c.alignment = Alignment(horizontal="center", wrap_text=True)
-        for col_idx, cells in enumerate(ws.columns, 1):
-            max_len = max(len(str(c.value or "")) for c in list(cells)[:80])
-            ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 2, 10), 48)
-    wb.save(REPORT_PATH)
-    return REPORT_PATH
+    subheader_fill = PatternFill("solid", fgColor="D9EAF7")
+    chinese_headers = [FIELD_LABELS.get(col, col) for col in columns]
+    max_lengths = [len(str(value or "")) for value in chinese_headers]
+    for col_idx, value in enumerate(chinese_headers, 1):
+        cell = ws.cell(row=1, column=col_idx, value=value)
+        cell.fill = header_fill
+        cell.font = Font(color="FFFFFF", bold=True)
+        cell.alignment = Alignment(horizontal="center", wrap_text=True)
+    for col_idx, value in enumerate(columns, 1):
+        cell = ws.cell(row=2, column=col_idx, value=value)
+        cell.fill = subheader_fill
+        cell.font = Font(color="1F2937", bold=True)
+        cell.alignment = Alignment(horizontal="center", wrap_text=True)
+        max_lengths[col_idx - 1] = max(max_lengths[col_idx - 1], len(str(value or "")))
+    for row_idx, row in enumerate(rows, 3):
+        for col_idx, col in enumerate(columns, 1):
+            value = row.get(col, "")
+            ws.cell(row=row_idx, column=col_idx, value=value)
+            if row_idx <= 82:
+                max_lengths[col_idx - 1] = max(max_lengths[col_idx - 1], len(str(value or "")))
+    if ws.max_row >= 2 and ws.max_column >= 1:
+        ws.auto_filter.ref = f"A2:{get_column_letter(ws.max_column)}{ws.max_row}"
+    for col_idx, max_len in enumerate(max_lengths, 1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 2, 10), 52)
 
 
-def backup_report() -> Path:
-    source = export_report()
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    target = BACKUP_DIR / f"\u6539\u88c5\u4ea7\u54c1\u9009\u54c1\u4e3b\u63a7\u53f0-\u53d1\u9001\u7248-{stamp}.xlsx"
-    shutil.copy2(source, target)
+def count_source_files_by_asin() -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in query("select file_name, stored_path from source_files"):
+        text = f"{row.get('file_name') or ''} {row.get('stored_path') or ''}".upper()
+        for asin in set(ASIN_RE.findall(text)):
+            counts[asin.upper()] = counts.get(asin.upper(), 0) + 1
+    return counts
+
+
+def product_master_export_rows() -> list[dict[str, Any]]:
+    library = {str(row.get("asin") or "").upper(): row for row in build_product_library()}
+    scores = {str(row.get("asin") or "").upper(): row for row in calc_scores()}
+    manuals = latest_by_asin(query("select * from manual_entries order by created_at asc"), "created_at")
+    source_counts = count_source_files_by_asin()
+    rows = []
+    for asin in sorted(set(library) | set(scores)):
+        product = library.get(asin, {})
+        score = scores.get(asin, {})
+        manual = manuals.get(asin, {})
+        rows.append(
+            {
+                "asin": asin,
+                "brand": product.get("brand") or score.get("brand") or "",
+                "product_title": product.get("amazon_title") or score.get("amazon_title") or score.get("title") or product.get("custom_name") or "",
+                "product_type": "",
+                "modification_lane": product.get("modification_lane") or score.get("modification_lane") or "",
+                "vehicle_fitment": product.get("vehicle_fitment") or score.get("vehicle_fitment") or "",
+                "fitment_years": product.get("fitment_years") or score.get("fitment_years") or "",
+                "fitment_models": product.get("fitment_models") or score.get("fitment_models") or "",
+                "oe_part_numbers": product.get("replace_part_numbers") or score.get("replace_part_numbers") or "",
+                "price": product.get("price") or score.get("price") or "",
+                "monthly_sales": product.get("monthly_sales") or score.get("monthly_sales") or "",
+                "monthly_revenue": product.get("monthly_revenue") or score.get("monthly_revenue") or "",
+                "bsr_main": product.get("large_bsr") or score.get("large_bsr") or "",
+                "bsr_sub": product.get("small_bsr") or score.get("small_bsr") or "",
+                "rating_avg": product.get("rating_avg") or score.get("rating_avg") or "",
+                "review_count": product.get("review_count") or score.get("review_count") or score.get("rating_count") or "",
+                "seller_count": product.get("seller_count") or score.get("seller_count") or "",
+                "launch_date": product.get("launch_date") or product.get("first_available_date") or "",
+                "days_live": product.get("days_live") or score.get("days_live") or "",
+                "gross_margin": product.get("gross_margin") or "",
+                "estimated_profit": product.get("true_monthly_profit_est") or product.get("estimated_monthly_profit") or score.get("true_monthly_profit_est") or score.get("estimated_monthly_profit") or "",
+                "true_margin": product.get("true_margin_est") or score.get("true_margin_est") or "",
+                "opportunity_score": score.get("opportunity_score") or product.get("opportunity_score") or "",
+                "risk_score": manual.get("risk_score") or score.get("manual_risk_score") or "",
+                "status": "active",
+                "next_action": "",
+                "notes": product.get("notes") or product.get("manual_notes") or score.get("manual_notes") or "",
+                "amazon_url": product.get("amazon_url") or amazon_us_url(asin),
+                "source_files_count": source_counts.get(asin, 0),
+                "last_updated": product.get("updated_at") or "",
+            }
+        )
+    return sorted(rows, key=lambda row: number(row.get("opportunity_score")) or 0, reverse=True)
+
+
+def scorecard_export_rows() -> list[dict[str, Any]]:
+    rows = []
+    for idx, row in enumerate(calc_scores(), 1):
+        competition = None
+        if row.get("review_barrier_score") is not None or row.get("seller_competition_score") is not None:
+            competition = round(((number(row.get("review_barrier_score")) or 0) + (number(row.get("seller_competition_score")) or 0)) / 2, 1)
+        rows.append(
+            {
+                "rank_no": idx,
+                "asin": row.get("asin"),
+                "brand": row.get("brand") or "",
+                "product_title": row.get("amazon_title") or row.get("title") or "",
+                "score_version": "current",
+                "score_date": now(),
+                "demand_score": row.get("demand_score"),
+                "competition_score": competition,
+                "profit_score": row.get("profit_score"),
+                "fitment_score": row.get("fitment_score"),
+                "review_opportunity_score": row.get("review_barrier_score"),
+                "supply_score": row.get("manual_supply_score"),
+                "risk_score": row.get("manual_risk_score"),
+                "manual_score": row.get("manual_score"),
+                "total_score": row.get("opportunity_score"),
+                "notes": row.get("score_weight_summary") or "",
+            }
+        )
+    return rows
+
+
+def category_export_rows(score_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in score_rows:
+        key = row.get("category_path") or row.get("modification_lane") or "Uncategorized"
+        item = grouped.setdefault(
+            key,
+            {"category": key, "asin_count": 0, "monthly_sales": 0, "monthly_revenue": 0, "score_sum": 0, "profit_sum": 0},
+        )
+        item["asin_count"] += 1
+        item["monthly_sales"] += number(row.get("monthly_sales")) or 0
+        item["monthly_revenue"] += number(row.get("monthly_revenue")) or 0
+        item["score_sum"] += number(row.get("opportunity_score")) or 0
+        item["profit_sum"] += number(row.get("profit_score")) or 0
+    rows = []
+    for item in grouped.values():
+        count = max(item["asin_count"], 1)
+        rows.append(
+            {
+                "category": item["category"],
+                "asin_count": item["asin_count"],
+                "monthly_sales": round(item["monthly_sales"], 1),
+                "monthly_revenue": round(item["monthly_revenue"], 1),
+                "avg_score": round(item["score_sum"] / count, 1),
+                "profit_score": round(item["profit_sum"] / count, 1),
+            }
+        )
+    return sorted(rows, key=lambda row: (row["avg_score"], row["monthly_revenue"]), reverse=True)
+
+
+def export_data_dictionary_rows() -> list[dict[str, Any]]:
+    rows = []
+    for sheet, purpose in EXPORT_SHEET_PURPOSES.items():
+        rows.append({"sheet_name": sheet, "field_name": "", "chinese_name": "", "description": purpose})
+    for field, label in FIELD_LABELS.items():
+        rows.append({"sheet_name": "core_fields", "field_name": field, "chinese_name": label, "description": FIELD_NOTES.get(field, "")})
+    return rows
+
+
+def export_report() -> Path:
+    path = export_path()
+    temp_path = EXPORT_DIR / f"~{path.stem}_{datetime.now().strftime('%H%M%S%f')}.xlsx"
+    score_rows = calc_scores()
+    product_master_columns = [
+        "asin", "brand", "product_title", "product_type", "modification_lane", "vehicle_fitment",
+        "fitment_years", "fitment_models", "oe_part_numbers", "price", "monthly_sales",
+        "monthly_revenue", "bsr_main", "bsr_sub", "rating_avg", "review_count", "seller_count",
+        "launch_date", "days_live", "gross_margin", "estimated_profit", "true_margin",
+        "opportunity_score", "risk_score", "status", "next_action", "notes", "amazon_url",
+        "source_files_count", "last_updated",
+    ]
+    scorecard_columns = [
+        "rank_no", "asin", "brand", "product_title", "score_version", "score_date", "demand_score",
+        "competition_score", "profit_score", "fitment_score", "review_opportunity_score",
+        "supply_score", "risk_score", "manual_score", "total_score", "notes",
+    ]
+    category_columns = ["category", "asin_count", "monthly_sales", "monthly_revenue", "avg_score", "profit_score"]
+    sales_columns = ["asin", "period", "period_type", "units", "revenue", "source_file", "created_at"]
+    bsr_columns = ["asin", "observed_at", "bsr_main", "bsr_sub", "source_file", "created_at"]
+    keyword_columns = [
+        "asin", "keyword", "keyword_cn", "search_volume", "aba_rank", "natural_rank", "ad_rank",
+        "traffic_share", "purchase_volume", "click_volume", "product_count", "observed_at",
+        "source_file", "created_at",
+    ]
+    review_columns = ["asin", "review_rating", "review_text", "issue_type", "issue_severity", "issue_summary", "opportunity_hint", "source_file", "created_at"]
+    supplier_columns = ["asin", "supplier_name", "supplier_channel", "estimated_cost", "moq", "lead_time", "supply_difficulty", "customization_available", "notes", "created_at"]
+    source_file_columns = ["file_name", "file_type", "original_path", "stored_path", "asin", "file_size", "imported_status", "imported_at"]
+    raw_text_columns = [
+        "asin", "title", "brand", "fitment_years", "fitment_models", "replace_part_numbers",
+        "price", "monthly_sales", "monthly_revenue", "seller_count", "fba_fees", "gross_margin",
+        "estimated_monthly_profit", "true_margin_est", "raw_text", "source_file", "created_at",
+    ]
+    ocr_columns = ["file_name", "text_count", "avg_confidence", "asins", "prices", "bsr_values", "full_text", "imported_at"]
+    dictionary_columns = ["sheet_name", "field_name", "chinese_name", "description"]
+
+    sales_rows = [
+        {
+            "asin": row.get("asin"),
+            "period": row.get("period"),
+            "period_type": row.get("granularity"),
+            "units": row.get("units"),
+            "revenue": row.get("revenue"),
+            "source_file": row.get("source_file"),
+            "created_at": row.get("imported_at"),
+        }
+        for row in query("select * from sales_history order by period desc, asin")
+    ]
+    bsr_rows = [
+        {
+            "asin": row.get("asin"),
+            "observed_at": row.get("observed_at"),
+            "bsr_main": row.get("bsr_automotive"),
+            "bsr_sub": row.get("bsr_subcategory"),
+            "source_file": row.get("source_file"),
+            "created_at": row.get("imported_at"),
+        }
+        for row in query("select * from bsr_history order by observed_at desc, asin")
+    ]
+    keyword_rows = [
+        {
+            **row,
+            "created_at": row.get("imported_at"),
+        }
+        for row in query("select * from keyword_history order by observed_at desc, coalesce(search_volume,0) desc")
+    ]
+    source_file_rows = []
+    for row in query("select * from source_files order by imported_at desc"):
+        text = f"{row.get('file_name') or ''} {row.get('stored_path') or ''}"
+        asins = sorted({asin.upper() for asin in ASIN_RE.findall(text)})
+        source_file_rows.append(
+            {
+                "file_name": row.get("file_name"),
+                "file_type": row.get("file_type"),
+                "original_path": "",
+                "stored_path": row.get("stored_path"),
+                "asin": ", ".join(asins),
+                "file_size": row.get("size_bytes"),
+                "imported_status": "imported",
+                "imported_at": row.get("imported_at"),
+            }
+        )
+
+    with pd.ExcelWriter(temp_path, engine="openpyxl") as writer:
+        workbook = writer.book
+        if "Sheet" in workbook.sheetnames:
+            workbook.remove(workbook["Sheet"])
+        write_two_header_sheet(
+            writer,
+            "00_README",
+            [
+                {"item": "文件用途", "description": "AutoMarketIntel 可读备份/汇报版。SQLite 仍是主数据库，本 Excel 不作为系统主数据源。"},
+                {"item": "导出时间", "description": now()},
+                {"item": "数据库", "description": str(DB_PATH)},
+                {"item": "数据规则", "description": "系统分析读取已导入 SQLite 的数据；原始上传文件仅按 ASIN 文件夹归档和追溯。"},
+                {"item": "阅读顺序", "description": "先看 01_Product_Master_View 和 02_Selection_Scorecard，再看历史与证据层 Sheet。"},
+            ],
+            ["item", "description"],
+        )
+        write_two_header_sheet(writer, "01_Product_Master_View", product_master_export_rows(), product_master_columns)
+        write_two_header_sheet(writer, "02_Selection_Scorecard", scorecard_export_rows(), scorecard_columns)
+        write_two_header_sheet(writer, "03_Category_View", category_export_rows(score_rows), category_columns)
+        write_two_header_sheet(writer, "04_Sales_History", sales_rows, sales_columns)
+        write_two_header_sheet(writer, "05_BSR_History", bsr_rows, bsr_columns)
+        write_two_header_sheet(writer, "06_Keyword_History", keyword_rows, keyword_columns)
+        write_two_header_sheet(writer, "07_Review_Issues", query("select * from review_issues order by created_at desc"), review_columns)
+        write_two_header_sheet(writer, "08_Supplier_Notes", query("select * from suppliers order by created_at desc"), supplier_columns)
+        write_two_header_sheet(writer, "09_Source_Files", source_file_rows, source_file_columns)
+        write_two_header_sheet(writer, "10_Raw_Text_Parsed", query("select * from text_entries order by created_at desc"), raw_text_columns)
+        write_two_header_sheet(writer, "11_OCR_Raw", query("select file_name,text_count,avg_confidence,asins,prices,bsr_values,full_text,imported_at from ocr_summary order by imported_at desc"), ocr_columns)
+        write_two_header_sheet(writer, "12_Data_Dictionary", export_data_dictionary_rows(), dictionary_columns)
+
+    try:
+        shutil.move(str(temp_path), path)
+        return path
+    except PermissionError:
+        fallback = EXPORT_DIR / f"{path.stem}_{datetime.now().strftime('%H%M%S')}.xlsx"
+        shutil.move(str(temp_path), fallback)
+        return fallback
+
+
+def advanced_zip_backup(include_uploads: bool = False) -> Path:
+    excel_path = export_report()
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    target = ARCHIVE_DIR / f"AutoMarketIntel_Backup_{stamp}.zip"
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        if DB_PATH.exists():
+            zf.write(DB_PATH, "data/product_selection.sqlite")
+        database_copy = DATA_DIR / "database" / "automarketintel.sqlite"
+        if database_copy.exists():
+            zf.write(database_copy, "data/database/automarketintel.sqlite")
+        if excel_path.exists():
+            zf.write(excel_path, f"data/exports/{excel_path.name}")
+        for doc in ["README.md", "docs/DATA_DICTIONARY.md", "docs/VERSION_LOG.md", "docs/BACKUP_POLICY.md"]:
+            path = BASE_DIR / doc
+            if path.exists():
+                zf.write(path, doc)
+        zf.writestr(
+            "backup_info.txt",
+            "\n".join(
+                [
+                    "AutoMarketIntel advanced backup",
+                    f"created_at={now()}",
+                    f"include_uploads={include_uploads}",
+                    "GitHub stores code; SQLite stores system data; Excel export is for human review.",
+                ]
+            ),
+        )
+        if include_uploads and UPLOAD_DIR.exists():
+            for path in UPLOAD_DIR.rglob("*"):
+                if path.is_file() and "__pycache__" not in path.parts:
+                    zf.write(path, path.relative_to(BASE_DIR))
     return target
 
 
@@ -1748,8 +2358,8 @@ def health():
         "data_dir": str(DATA_DIR),
         "upload_dir": str(UPLOAD_DIR),
         "cache_dir": str(CACHE_DIR),
-        "report_path": str(REPORT_PATH),
-        "backup_dir": str(BACKUP_DIR),
+        "report_path": str(export_path()),
+        "archive_dir": str(ARCHIVE_DIR),
     }
 
 
@@ -2090,16 +2700,29 @@ def save_scores(payload: dict[str, Any] | None = None):
     payload = payload or {}
     version = payload.get("version") or f"v-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
     notes = payload.get("notes", "")
-    rows = calc_scores()
+    weights = normalize_score_weights(payload.get("weights") or current_score_weights())
+    weights_json = json.dumps(weights, ensure_ascii=False, sort_keys=True)
+    rows = calc_scores(weights)
     score_date = now()
     with db() as conn:
+        conn.execute(
+            """
+            insert into score_weight_profiles(profile_name,weights_json,updated_at)
+            values('default',?,?)
+            on conflict(profile_name) do update set
+                weights_json=excluded.weights_json,
+                updated_at=excluded.updated_at
+            """,
+            (weights_json, score_date),
+        )
         for idx, r in enumerate(rows, 1):
             conn.execute(
                 """
                 insert into score_history(
                     asin,score_date,score_version,opportunity_score,demand_score,bsr_score,revenue_score,
-                    review_barrier_score,manual_score,rank_no,notes
-                ) values(?,?,?,?,?,?,?,?,?,?,?)
+                    review_barrier_score,profit_score,seller_competition_score,fitment_score,lane_score,
+                    keyword_score,manual_score,rank_no,notes,weights_json
+                ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     r.get("asin"),
@@ -2110,12 +2733,35 @@ def save_scores(payload: dict[str, Any] | None = None):
                     r.get("bsr_score"),
                     r.get("revenue_score"),
                     r.get("review_barrier_score"),
+                    r.get("profit_score"),
+                    r.get("seller_competition_score"),
+                    r.get("fitment_score"),
+                    r.get("lane_score"),
+                    r.get("keyword_score"),
                     r.get("manual_score"),
                     idx,
                     notes,
+                    weights_json,
                 ),
             )
-    return {"ok": True, "version": version, "rows": len(rows)}
+    return {"ok": True, "version": version, "rows": len(rows), "weights": weights}
+
+
+@app.get("/api/score/config")
+def score_config():
+    weights = current_score_weights()
+    return {
+        "weights": weights,
+        "labels": SCORE_WEIGHT_LABELS,
+        "items": calc_scores(weights)[:100],
+    }
+
+
+@app.post("/api/score/save-preview")
+def score_preview(payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    weights = normalize_score_weights(payload.get("weights") or current_score_weights())
+    return {"weights": weights, "items": calc_scores(weights)[:100]}
 
 
 @app.get("/api/dashboard")
@@ -2133,6 +2779,7 @@ def dashboard():
     }
     return {
         "counts": counts,
+        "score_weights": current_score_weights(),
         "ranking": ranking_view("opportunity")[:100],
         "product_library": product_library,
         "files": query("select file_name,file_type,size_bytes,imported_at from source_files order by imported_at desc limit 200"),
@@ -2150,22 +2797,31 @@ def export():
     return FileResponse(path, filename=path.name)
 
 
-@app.post("/api/backup")
-def create_backup():
-    path = backup_report()
+@app.post("/api/export/build")
+def build_export():
+    path = export_report()
     return {"ok": True, "path": str(path), "file_name": path.name}
+
+
+@app.post("/api/backup")
+def create_backup(payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    path = advanced_zip_backup(include_uploads=bool(payload.get("include_uploads")))
+    return {"ok": True, "path": str(path), "file_name": path.name, "type": "advanced_zip"}
 
 
 @app.get("/api/backups")
 def list_backups():
     rows = []
-    for path in sorted(BACKUP_DIR.glob("*.xlsx"), key=lambda p: p.stat().st_mtime, reverse=True):
+    paths = [*ARCHIVE_DIR.glob("*.zip")]
+    for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
         rows.append(
             {
                 "file_name": path.name,
                 "path": str(path),
                 "size_bytes": path.stat().st_size,
                 "created_at": datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds"),
+                "archive_type": "advanced_zip",
             }
         )
     return {"items": rows}

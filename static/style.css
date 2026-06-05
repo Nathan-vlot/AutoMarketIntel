@@ -78,6 +78,12 @@ button {
   font-size: 14px;
 }
 button:hover { background: #1d4ed8; }
+button.secondary {
+  background: #64748b;
+}
+button.secondary:hover {
+  background: #475569;
+}
 .actions {
   display: flex;
   gap: 10px;
@@ -172,6 +178,30 @@ button:hover { background: #1d4ed8; }
 .inlineForm.compact {
   grid-template-columns: 280px auto;
   max-width: 460px;
+}
+.scoreWeights {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(140px, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin: 10px 0 18px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.scoreWeightRow {
+  display: grid;
+  gap: 6px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+.scoreWeightRow input {
+  height: 36px;
+}
+.scoreWeights button {
+  align-self: end;
 }
 .dangerBox {
   background: #fff7ed;
@@ -454,6 +484,6 @@ td {
   .tab { min-width: 100px; text-align: center; }
   main { margin-left: 0; padding: 14px; }
   .topbar, .uploadBox, .cacheBox { grid-template-columns: 1fr; display: grid; }
-  .kpis, .gridForm, .chartGrid, .inlineForm, .dangerBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie { grid-template-columns: 1fr; }
+  .kpis, .gridForm, .chartGrid, .inlineForm, .dangerBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights { grid-template-columns: 1fr; }
   .textPasteForm textarea { grid-column: 1; }
 }

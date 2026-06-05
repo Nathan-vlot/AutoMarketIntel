@@ -32,7 +32,7 @@ pip install --prefer-binary -r requirements.txt
 if errorlevel 1 (
   echo.
   echo First install failed. Retrying with binary-only packages...
-  pip install --only-binary=:all: pandas openpyxl fastapi "uvicorn[standard]" python-multipart
+  pip install --only-binary=:all: pandas openpyxl fastapi "uvicorn[standard]" python-multipart rapidocr-onnxruntime
   if errorlevel 1 (
     echo.
     echo ERROR: Install still failed.
@@ -47,7 +47,7 @@ if errorlevel 1 (
 )
 
 echo [4/4] Verifying imports...
-python -c "import pandas; import fastapi; import openpyxl; print('OK - pandas', pandas.__version__)"
+python -c "import pandas; import fastapi; import openpyxl; import rapidocr_onnxruntime; print('OK - pandas', pandas.__version__)"
 if errorlevel 1 (
   echo ERROR: Dependencies not working.
   pause

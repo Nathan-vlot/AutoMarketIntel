@@ -7,9 +7,22 @@ const state = {
   backups: [],
   core_data: [],
   score_history: [],
+  score_weights: {},
 };
 
 const colors = ["#2563eb", "#f97316", "#16a34a", "#9333ea", "#dc2626", "#0891b2", "#ca8a04", "#be123c"];
+const scoreWeightLabels = {
+  demand: "销量",
+  revenue: "销售额",
+  bsr: "BSR",
+  profit: "利润",
+  review_barrier: "评论壁垒",
+  seller_competition: "竞品卖家数",
+  fitment: "适配车型",
+  lane: "改装赛道",
+  keyword: "关键词趋势",
+  manual: "人工判断",
+};
 
 async function api(url, options = {}) {
   const res = await fetch(url, options);
@@ -31,6 +44,12 @@ function fmt(value) {
   if (value === null || value === undefined || value === "") return "";
   if (typeof value === "number") return Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
   return String(value);
+}
+
+function todayStamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 }
 
 function table(rows, columns) {
@@ -76,6 +95,7 @@ function renderAll() {
   renderCoreData(state.core_data || []);
   renderUploadTables();
   renderFiles();
+  renderScoreControls();
   renderScoreHistory();
 }
 
@@ -87,7 +107,8 @@ function renderFiles() {
     { key: "imported_at", label: "导入时间" },
   ]);
   document.getElementById("backupTable").innerHTML = table(state.backups || [], [
-    { key: "file_name", label: "备份文件" },
+    { key: "file_name", label: "归档文件" },
+    { key: "archive_type", label: "类型" },
     { key: "size_bytes", label: "大小" },
     { key: "created_at", label: "生成时间" },
     { key: "path", label: "本地路径" },
@@ -224,6 +245,9 @@ function rankingColumns(mode) {
   }
   return [
     { key: "opportunity_score", label: "总分" },
+    { key: "profit_score", label: "利润分" },
+    { key: "seller_competition_score", label: "卖家竞争分" },
+    { key: "keyword_score", label: "关键词分" },
     { key: "asin", label: "ASIN" },
     { key: "custom_name", label: "自定义名称" },
     { key: "title", label: "Amazon标题/识别标题" },
@@ -239,7 +263,7 @@ function rankingColumns(mode) {
 }
 
 function renderRanking(rows, mode) {
-  document.getElementById("topRanking").innerHTML = table((state.ranking || []).slice(0, 10), rankingColumns("opportunity").slice(0, 8));
+  document.getElementById("topRanking").innerHTML = table((state.ranking || []).slice(0, 10), rankingColumns("opportunity").slice(0, 10));
   document.getElementById("rankingTable").innerHTML = table(rows || [], rankingColumns(mode));
   wireAnalyzeButtons();
 }
@@ -659,6 +683,62 @@ function renderAnalysisItems(items) {
   document.getElementById("analysisSelectionSummary").textContent = `\u5df2\u52a0\u8f7d ${items.length} \u4e2a ASIN\u3002\u6298\u7ebf/\u67f1\u72b6\u56fe\u5df2\u53e0\u52a0\uff0c\u4e0d\u540c\u989c\u8272\u4ee3\u8868\u4e0d\u540c ASIN\u3002`;
 }
 
+function collectScoreWeights() {
+  const weights = {};
+  document.querySelectorAll(".scoreWeightInput").forEach((input) => {
+    weights[input.dataset.key] = Number(input.value || 0);
+  });
+  return weights;
+}
+
+async function refreshScorePreview() {
+  const data = await api("/api/score/save-preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ weights: collectScoreWeights() }),
+  });
+  state.ranking = data.items || [];
+  state.score_weights = data.weights || state.score_weights || {};
+  renderRanking(state.ranking || [], document.getElementById("rankingMode").value || "opportunity");
+  renderScorePreview();
+}
+
+function renderScoreControls() {
+  const weights = state.score_weights || {};
+  const host = document.getElementById("scoreWeights");
+  if (!host) return;
+  host.innerHTML = Object.keys(scoreWeightLabels).map((key) => {
+    const value = weights[key] ?? "";
+    return `<label class="scoreWeightRow">
+      <span>${esc(scoreWeightLabels[key])}</span>
+      <input class="scoreWeightInput" data-key="${esc(key)}" type="number" min="0" max="100" step="1" value="${esc(value)}" />
+    </label>`;
+  }).join("") + '<button id="btnPreviewScore" type="button">刷新评分预览</button>';
+  document.getElementById("btnPreviewScore").addEventListener("click", refreshScorePreview);
+  renderScorePreview();
+}
+
+function renderScorePreview() {
+  const host = document.getElementById("scorePreviewTable");
+  if (!host) return;
+  host.innerHTML = table((state.ranking || []).slice(0, 30), [
+    { key: "opportunity_score", label: "总分" },
+    { key: "asin", label: "ASIN" },
+    { key: "custom_name", label: "自定义名称" },
+    { key: "brand", label: "品牌" },
+    { key: "demand_score", label: "销量" },
+    { key: "revenue_score", label: "销售额" },
+    { key: "bsr_score", label: "BSR" },
+    { key: "profit_score", label: "利润" },
+    { key: "review_barrier_score", label: "评论壁垒" },
+    { key: "seller_competition_score", label: "卖家竞争" },
+    { key: "fitment_score", label: "车型适配" },
+    { key: "lane_score", label: "赛道" },
+    { key: "keyword_score", label: "关键词" },
+    { key: "manual_score", label: "人工" },
+  ]);
+}
+
 function renderScoreHistory() {
   document.getElementById("scoreHistoryTable").innerHTML = table(state.score_history || [], [
     { key: "score_version", label: "版本" },
@@ -666,6 +746,9 @@ function renderScoreHistory() {
     { key: "rank_no", label: "排名" },
     { key: "asin", label: "ASIN" },
     { key: "opportunity_score", label: "总分" },
+    { key: "profit_score", label: "利润分" },
+    { key: "seller_competition_score", label: "卖家竞争分" },
+    { key: "keyword_score", label: "关键词分" },
     { key: "notes", label: "备注" },
   ]);
 }
@@ -764,7 +847,11 @@ document.getElementById("btnLoadRanking").addEventListener("click", async () => 
 });
 
 document.getElementById("btnSaveScore").addEventListener("click", async () => {
-  const payload = { version: document.getElementById("scoreVersion").value.trim(), notes: document.getElementById("scoreNotes").value.trim() };
+  const payload = {
+    version: document.getElementById("scoreVersion").value.trim(),
+    notes: document.getElementById("scoreNotes").value.trim(),
+    weights: collectScoreWeights(),
+  };
   const data = await api("/api/score/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   document.getElementById("scoreResult").textContent = JSON.stringify(data, null, 2);
   await loadDashboard();
@@ -848,20 +935,24 @@ document.getElementById("textEntryForm").addEventListener("submit", async (event
 });
 
 document.getElementById("btnExport").addEventListener("click", async () => {
-  const blob = await api("/api/export");
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "改装产品选品主控台.xlsx";
-  link.click();
-  URL.revokeObjectURL(url);
-});
-
-document.getElementById("btnBackup").addEventListener("click", async () => {
-  const data = await api("/api/backup", { method: "POST" });
-  alert(`已生成发送备份：${data.file_name}`);
+  const data = await api("/api/export/build", { method: "POST" });
+  alert(`已导出主控表：${data.file_name}\n\n保存位置：${data.path}`);
   await loadDashboard();
 });
+
+const backupButton = document.getElementById("btnBackup");
+if (backupButton) {
+  backupButton.addEventListener("click", async () => {
+    const includeUploads = confirm("高级 ZIP 备份默认只包含 SQLite、Excel 导出和文档。\n\n点击“确定”包含 uploads 原始文件；点击“取消”生成轻量 ZIP。");
+    const data = await api("/api/backup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ include_uploads: includeUploads }),
+    });
+    alert(`已生成高级 ZIP 备份：${data.file_name}\n\n保存位置：${data.path}`);
+    await loadDashboard();
+  });
+}
 
 setCoreSource("competitor_lookup");
 loadDashboard().catch((err) => {

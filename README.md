@@ -58,3 +58,22 @@
 - 人工判断分：25%
 
 下一步可以把权重做成网页可编辑，并增加改装赛道、适配车型、供应链、合规风险等更细的评分维度。
+## AutoMarketIntel v0.2 Refactor Status
+
+The current stable entry point is still `start.bat` or `python app.py`.
+
+Phase 1 prepares the lightweight v0.2 structure and documentation only. It does not move or delete the legacy database at `data/product_selection.sqlite`, and it does not replace the existing static UI.
+
+Backup strategy:
+
+- GitHub stores code and documentation.
+- SQLite stores the system data.
+- Excel Export is the human-readable report view and is saved under `data/exports/AutoMarketIntel_Master_YYYYMMDD_HHMMSS.xlsx`.
+- Advanced ZIP backup is optional and manual; use it only when moving the whole project or sharing a troubleshooting package.
+
+See:
+
+- `docs/PROJECT_STRUCTURE.md`
+- `docs/DATA_DICTIONARY.md`
+- `docs/BACKUP_POLICY.md`
+- `docs/VERSION_LOG.md`
