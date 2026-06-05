@@ -1,0 +1,459 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+  color: #1f2937;
+  background: #f4f6f8;
+}
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 196px;
+  background: #172033;
+  color: #fff;
+  padding: 18px 12px;
+}
+.brand {
+  font-size: 21px;
+  font-weight: 700;
+  margin: 4px 8px 22px;
+}
+.tab {
+  width: 100%;
+  height: 42px;
+  border: 0;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  background: transparent;
+  color: #cbd5e1;
+  text-align: left;
+  padding: 0 14px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.tab.active, .tab:hover {
+  background: #2f80ed;
+  color: white;
+}
+main {
+  margin-left: 196px;
+  padding: 24px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+}
+h3 {
+  margin-top: 22px;
+}
+p { margin: 0; color: #64748b; }
+.panel {
+  background: white;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 18px;
+  min-height: 360px;
+}
+.hidden { display: none; }
+.legacyTab { display: none; }
+button {
+  height: 38px;
+  border: 0;
+  border-radius: 6px;
+  background: #2563eb;
+  color: white;
+  padding: 0 14px;
+  cursor: pointer;
+  font-size: 14px;
+}
+button:hover { background: #1d4ed8; }
+.actions {
+  display: flex;
+  gap: 10px;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.kpis div {
+  background: #eef4ff;
+  border: 1px solid #cfe0ff;
+  border-radius: 8px;
+  padding: 16px;
+}
+.kpis span {
+  display: block;
+  font-size: 28px;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+.kpis label {
+  color: #475569;
+}
+.hint {
+  margin-bottom: 14px;
+  line-height: 1.6;
+}
+.cacheBox {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid #cfe0ff;
+  border-radius: 8px;
+  background: #eef4ff;
+}
+.cacheBox .hint {
+  margin: 4px 0 0;
+  word-break: break-all;
+}
+.uploadBox {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.inlineForm, .dangerBox {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.analysisSearch {
+  display: grid;
+  grid-template-columns: 160px minmax(320px, 1fr) auto auto;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.sourceTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.sourceTab {
+  width: auto;
+  background: #e2e8f0;
+  color: #334155;
+}
+.sourceTab.active {
+  background: #2563eb;
+  color: #fff;
+}
+.coreForm label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  color: #334155;
+}
+.coreForm label input {
+  width: auto;
+}
+.inlineForm {
+  grid-template-columns: minmax(260px, 1fr) minmax(180px, 1fr) auto;
+}
+.inlineForm.compact {
+  grid-template-columns: 280px auto;
+  max-width: 460px;
+}
+.dangerBox {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  padding: 10px;
+}
+.dangerBox summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #9a3412;
+}
+.dangerBox[open] {
+  display: block;
+}
+.dangerBox[open] input {
+  margin: 8px 8px 0 0;
+  max-width: 360px;
+}
+button.danger {
+  background: #dc2626;
+}
+button.danger:hover {
+  background: #b91c1c;
+}
+.rowActions {
+  white-space: nowrap;
+}
+.rowActions button {
+  height: 30px;
+  margin-right: 6px;
+  padding: 0 10px;
+}
+.rowActions .iconBtn {
+  width: 32px;
+  padding: 0;
+  font-weight: 700;
+}
+.chartGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(280px, 1fr));
+  gap: 14px;
+}
+.detailHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.detailActions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.detailMain {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.imagePanel {
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 10px;
+  background: #f8fafc;
+}
+.imagePanel img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+.imagePanel img.emptyImage {
+  display: none;
+}
+.imagePanel a {
+  display: block;
+  margin-top: 10px;
+  word-break: break-all;
+  color: #2563eb;
+  font-size: 13px;
+}
+.detailForm {
+  max-width: 1180px;
+}
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(300px, 1fr));
+  gap: 14px;
+}
+.spark {
+  width: 100%;
+  height: 190px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.bsrSpark {
+  height: 260px;
+}
+.forecastSpark {
+  height: 240px;
+}
+.profitPie {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 14px;
+  align-items: center;
+  margin: 8px 0 14px;
+}
+.profitPie svg {
+  width: 180px;
+  height: 180px;
+}
+.pieCenter {
+  font-size: 18px;
+  font-weight: 800;
+  fill: #0f172a;
+}
+.pieLegend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.pieLegend span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pieLegend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.analysisProfitItem {
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+.analysisProfitItem:last-child {
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+.analysisProfitItem h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.revenueSpark {
+  height: 240px;
+}
+.spark text {
+  font-size: 13px;
+  fill: #475569;
+}
+.axisLabel {
+  font-size: 11px;
+  fill: #64748b;
+}
+.chartGridLine {
+  stroke: #dbe3ef;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.chartLegend {
+  margin: 6px 0 8px;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.legendSwatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin: 0 5px 0 12px;
+  vertical-align: -1px;
+}
+.legendSwatch:first-child {
+  margin-left: 0;
+}
+.chartCaption {
+  margin: 0 0 8px;
+  color: #64748b;
+  font-size: 12px;
+}
+.sparkPoints circle {
+  fill: #ffffff;
+  stroke: #2563eb;
+  stroke-width: 2;
+  cursor: crosshair;
+}
+.sparkPoints circle:hover,
+.sparkPoints circle:focus {
+  fill: #f97316;
+  stroke: #f97316;
+}
+input, textarea, select {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 9px 10px;
+  font: inherit;
+  background: white;
+}
+textarea {
+  min-height: 86px;
+  grid-column: 1 / -1;
+}
+.textPasteForm {
+  display: grid;
+  grid-template-columns: 260px 1fr auto;
+  gap: 12px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+.textPasteForm textarea {
+  min-height: 150px;
+  grid-column: auto;
+}
+.gridForm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
+  max-width: 980px;
+}
+.gridForm button {
+  width: 160px;
+}
+pre {
+  white-space: pre-wrap;
+  background: #0f172a;
+  color: #dbeafe;
+  padding: 12px;
+  border-radius: 8px;
+  max-height: 280px;
+  overflow: auto;
+}
+.tableWrap {
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th, td {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 9px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+}
+td {
+  max-width: 360px;
+}
+.empty {
+  color: #64748b;
+  padding: 20px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  .sidebar { position: static; width: auto; display: flex; gap: 8px; overflow-x: auto; }
+  .brand { min-width: 90px; margin: 8px; }
+  .tab { min-width: 100px; text-align: center; }
+  main { margin-left: 0; padding: 14px; }
+  .topbar, .uploadBox, .cacheBox { grid-template-columns: 1fr; display: grid; }
+  .kpis, .gridForm, .chartGrid, .inlineForm, .dangerBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie { grid-template-columns: 1fr; }
+  .textPasteForm textarea { grid-column: 1; }
+}

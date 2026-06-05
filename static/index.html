@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>改装产品选品工作台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">改装选品</div>
+    <button class="tab active" data-tab="overview">概览</button>
+    <button class="tab" data-tab="upload">数据导入</button>
+    <button class="tab" data-tab="manual">产品库/品牌库</button>
+    <button class="tab" data-tab="ranking">选品排行</button>
+    <button class="tab" data-tab="analysis">趋势分析</button>
+    <button class="tab" data-tab="scoring">评分体系</button>
+    <button class="tab" data-tab="files">文件库</button>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <h1>北美汽车改装产品选品工作台</h1>
+        <p id="status">正在连接本地数据库...</p>
+      </div>
+      <div class="actions">
+        <button id="btnRefresh">刷新</button>
+        <button id="btnExport">导出当前表</button>
+        <button id="btnBackup">同步备份发送版</button>
+      </div>
+    </header>
+
+    <section id="tab-overview" class="panel">
+      <div class="kpis">
+        <div><span id="kFiles">0</span><label>文件</label></div>
+        <div><span id="kProducts">0</span><label>ASIN</label></div>
+        <div><span id="kManual">0</span><label>人工补充</label></div>
+        <div><span id="kCore">0</span><label>核心数据</label></div>
+        <div><span id="kOcr">0</span><label>OCR截图</label></div>
+        <div><span id="kScores">0</span><label>评分版本</label></div>
+      </div>
+      <h2>当前机会 Top 10</h2>
+      <div id="topRanking"></div>
+    </section>
+
+    <section id="tab-upload" class="panel hidden">
+      <h2>上传文件与截图识别</h2>
+      <p class="hint">支持卖家精灵/Keepa Excel、CSV、Amazon 或卖家精灵截图。文件统一归档到 data/uploads，并尽量按 ASIN 建立文件夹。</p>
+      <div class="cacheBox">
+        <div>
+          <strong>缓存收件箱</strong>
+          <p id="cachePath" class="hint">正在读取缓存路径...</p>
+        </div>
+        <button id="btnProcessCacheFast" type="button">处理缓存 Excel</button>
+        <button id="btnProcessCacheOcr" type="button">OCR 处理缓存截图</button>
+      </div>
+      <div class="uploadBox">
+        <input id="fileInput" type="file" multiple accept=".xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp" />
+        <label><input id="runImport" type="checkbox" checked /> 上传后解析 Excel</label>
+        <label><input id="runOcr" type="checkbox" checked /> 上传后 OCR 截图</label>
+        <button id="btnUpload">上传并处理</button>
+      </div>
+      <button id="btnRebuild">重新扫描文件夹并重建数据</button>
+      <pre id="uploadResult"></pre>
+
+      <h3>粘贴产品文本</h3>
+      <form id="textEntryForm" class="textPasteForm">
+        <input name="asin" placeholder="ASIN，可留空，系统会从文本里识别" />
+        <textarea name="raw_text" placeholder="粘贴产品标题、属性、About this item、替换编号等文本" required></textarea>
+        <button>解析并保存到 ASIN</button>
+      </form>
+      <pre id="textEntryResult"></pre>
+      <h3>Amazon 商品网址</h3>
+      <form id="amazonUrlForm" class="inlineForm">
+        <input name="asin" placeholder="输入 ASIN，系统按 Amazon US 规则生成链接并尝试读取标题/品牌/首图" required />
+        <input name="url" placeholder="Amazon URL 可选，不填则自动使用 https://www.amazon.com/dp/{ASIN}" />
+        <button>获取基础信息</button>
+      </form>
+      <pre id="amazonUrlResult"></pre>
+      <h3>截图 OCR 汇总</h3>
+      <div id="ocrTable"></div>
+    </section>
+
+    <section id="tab-core" class="panel hidden">
+      <h2>核心数据源</h2>
+      <p class="hint">先把四个必接入数据源的字段框架固定下来。现在可以人工填，后续可接卖家精灵、Keepa、关键词工具或上传模板自动写入。</p>
+      <div class="sourceTabs">
+        <button class="sourceTab active" data-source="competitor_lookup">竞品分析</button>
+        <button class="sourceTab" data-source="asin_detail">ASIN详情</button>
+        <button class="sourceTab" data-source="keepa_info">Keepa历史</button>
+        <button class="sourceTab" data-source="traffic_keyword">流量词反查</button>
+      </div>
+      <form id="coreDataForm" class="gridForm coreForm">
+        <input type="hidden" name="source_type" value="competitor_lookup" />
+        <input name="asin" placeholder="主ASIN，必填" required />
+        <input name="competitor_asin" data-core="competitor_lookup" placeholder="竞品ASIN，可与主ASIN相同" />
+        <input name="query" placeholder="查询词/产品名，如 Mishimoto Radiator" />
+        <input name="observed_at" placeholder="数据日期，如 2026-06-04" />
+
+        <input name="monthly_sales" data-core="competitor_lookup" placeholder="月销量" />
+        <input name="monthly_revenue" data-core="competitor_lookup" placeholder="月销售额" />
+        <input name="price" data-core="competitor_lookup asin_detail keepa_info" placeholder="价格" />
+        <input name="review_count" data-core="competitor_lookup keepa_info" placeholder="评论数" />
+        <input name="rating_avg" data-core="competitor_lookup" placeholder="星级" />
+
+        <input name="first_available_date" data-core="asin_detail" placeholder="上架时间" />
+        <input name="category_path" data-core="asin_detail" placeholder="类目" />
+        <input name="brand" data-core="asin_detail" placeholder="Brand" />
+        <label data-core="asin_detail"><input name="has_a_plus" type="checkbox" /> 有A+</label>
+        <label data-core="asin_detail"><input name="has_video" type="checkbox" /> 有视频</label>
+        <input name="dimensions" data-core="asin_detail" placeholder="尺寸" />
+        <input name="weight" data-core="asin_detail" placeholder="重量" />
+
+        <textarea name="price_history_note" data-core="keepa_info" placeholder="价格历史：例如近90天价格区间、是否频繁降价、是否有断崖式波动"></textarea>
+        <textarea name="bsr_history_note" data-core="keepa_info" placeholder="BSR历史：例如排名趋势、峰谷、是否季节性明显"></textarea>
+        <textarea name="review_growth_note" data-core="keepa_info" placeholder="评论增长：例如近30/90天新增评论、增长速度、异常增长"></textarea>
+
+        <textarea name="traffic_keywords" data-core="traffic_keyword" placeholder="流量词，每行一个：civic radiator / eg radiator / ek radiator / honda cooling"></textarea>
+        <textarea name="raw_note" placeholder="原始备注/截图解释/后续接入说明"></textarea>
+        <button>保存核心数据</button>
+      </form>
+      <pre id="coreDataResult"></pre>
+      <h3>最近核心数据</h3>
+      <div class="inlineForm compact">
+        <select id="coreFilter">
+          <option value="">全部数据源</option>
+          <option value="competitor_lookup">竞品分析</option>
+          <option value="asin_detail">ASIN详情</option>
+          <option value="keepa_info">Keepa历史</option>
+          <option value="traffic_keyword">流量词反查</option>
+        </select>
+        <button id="btnLoadCoreData">筛选</button>
+      </div>
+      <div id="coreDataTable"></div>
+    </section>
+
+    <section id="tab-manual" class="panel hidden">
+      <h2>ASIN 产品库 / 品牌库</h2>
+      <p class="hint">具体产品字段请点 ASIN 行里的“进入”到详情页修改；这里保留品牌维度和产品库总览。</p>
+      <form id="manualForm" class="gridForm hidden">
+        <input name="asin" placeholder="ASIN，必填，用来归档到唯一产品库" required />
+        <input name="product_name" placeholder="自定义名称/内部备注名，可不填，不等于 Amazon 标题" />
+        <input name="modification_lane" placeholder="改装赛道，如 Ignition / Lighting / Suspension" />
+        <input name="vehicle_fitment" placeholder="适配车型，如 2000-2009 Chevy GMC V8" />
+        <input name="source_channel" placeholder="来源渠道，如 线下展会/竞品独立站/供应商推荐" />
+        <input name="price" placeholder="价格" />
+        <input name="estimated_monthly_sales" placeholder="估算月销量" />
+        <input name="self_score" placeholder="主观机会分 1-5" />
+        <input name="supply_score" placeholder="供应链把握 1-5" />
+        <input name="risk_score" placeholder="风险 1-5，越高风险越大" />
+        <textarea name="notes" placeholder="判断依据、车型、供应链、风险备注"></textarea>
+        <button>保存人工记录</button>
+      </form>
+      <pre id="manualResult"></pre>
+      <h3>品牌库</h3>
+      <div id="brandLibraryTable"></div>
+      <h3>ASIN 产品库</h3>
+      <div id="productLibraryTable"></div>
+    </section>
+
+    <section id="tab-productDetail" class="panel hidden">
+      <div class="detailHeader">
+        <div>
+          <h2 id="detailTitle">ASIN 详情</h2>
+          <p id="detailSubtitle" class="hint"></p>
+        </div>
+        <div class="detailActions">
+          <button id="btnFetchAmazon" type="button">获取 Amazon 基础信息</button>
+          <button id="btnBackToLibrary" type="button">返回产品库</button>
+        </div>
+      </div>
+      <div class="detailMain">
+      <div class="imagePanel">
+        <img id="detailImage" alt="Amazon 首图" />
+        <a id="detailAmazonLink" target="_blank" rel="noreferrer">打开 Amazon US</a>
+      </div>
+      <form id="productEditForm" class="gridForm detailForm">
+        <input type="hidden" name="asin" />
+        <input name="custom_name" placeholder="自定义名称/内部名称" />
+        <input name="amazon_title" placeholder="Amazon 标题/识别标题" />
+        <input name="brand" placeholder="品牌" />
+        <input name="category_path" placeholder="类目路径" />
+        <input name="amazon_url" placeholder="Amazon 商品网址" />
+        <input name="image_url" placeholder="Amazon 首图 URL" />
+        <input name="first_available_date" placeholder="上架时间" />
+        <input name="price" placeholder="价格" />
+        <input name="monthly_sales" placeholder="月销量，可人工修正" />
+        <input name="monthly_revenue" placeholder="月销售额，可人工修正" />
+        <input name="small_bsr" placeholder="小类 BSR" />
+        <input name="large_bsr" placeholder="大类 BSR" />
+        <input name="rating_avg" placeholder="星级" />
+        <input name="review_count" placeholder="评论数" />
+        <input name="modification_lane" placeholder="改装赛道，如 Ignition / Cooling / Suspension" />
+        <input name="vehicle_fitment" placeholder="适配车型" />
+        <input name="fitment_years" placeholder="适配年份" />
+        <input name="fitment_models" placeholder="车型/发动机/底盘代号" />
+        <input name="replace_part_numbers" placeholder="替换原厂编号/OE 编号" />
+        <input name="material" placeholder="材质" />
+        <input name="connector_type" placeholder="连接器/接口类型" />
+        <textarea name="notes" placeholder="人工判断、供应链、风险、改装文化备注"></textarea>
+        <button>保存修正</button>
+      </form>
+      </div>
+      <pre id="productEditResult"></pre>
+      <div class="detailGrid">
+        <div><h3>基础信息来源</h3><div id="detailSnapshots"></div></div>
+        <div><h3>利润模型</h3><div id="detailProfit"></div></div>
+        <div><h3>未来12个月预测</h3><div id="detailForecastSummary"></div></div>
+        <div><h3>GMV / 利润预测图</h3><div id="detailForecastChart"></div></div>
+        <div><h3>改装补充/人工判断</h3><div id="detailManual"></div></div>
+        <div><h3>粘贴文本解析</h3><div id="detailTextEntries"></div></div>
+        <div><h3>核心数据源</h3><div id="detailCoreData"></div></div>
+      </div>
+      <h3>销量历史</h3>
+      <div id="detailSales"></div>
+      <h3>BSR 历史</h3>
+      <div id="detailBsr"></div>
+      <h3>最近粘贴文本解析</h3>
+      <div id="textEntryTable"></div>
+    </section>
+
+    <section id="tab-ranking" class="panel hidden">
+      <h2>选品排行</h2>
+      <div class="inlineForm compact">
+        <select id="rankingMode">
+          <option value="opportunity">综合机会排行</option>
+          <option value="sales">销量排行</option>
+          <option value="revenue">销售额排行</option>
+          <option value="bsr">BSR排行</option>
+          <option value="category_sales">品类/赛道销量排行</option>
+          <option value="vehicle">车型机会排行</option>
+        </select>
+        <button id="btnLoadRanking">切换排行</button>
+      </div>
+      <details class="dangerBox">
+        <summary>危险操作：删除 ASIN 数据</summary>
+        <input id="deleteAsinInput" placeholder="输入 ASIN" />
+        <button id="btnDeleteAsin" class="danger">删除该 ASIN 数据</button>
+      </details>
+      <div id="rankingTable"></div>
+    </section>
+
+    <section id="tab-analysis" class="panel hidden">
+      <h2>趋势分析</h2>
+      <div class="analysisSearch">
+        <select id="analysisFilter">
+          <option value="all">全部字段</option>
+          <option value="asin">ASIN</option>
+          <option value="vehicle">车型</option>
+          <option value="lane">改装赛道</option>
+          <option value="brand">品牌</option>
+          <option value="part">替换编号</option>
+        </select>
+        <input id="analysisQuery" placeholder="搜索 ASIN / 产品 / 车型 / 赛道 / 品牌" />
+        <button id="btnAnalysisSearch">搜索</button>
+        <button id="btnAnalyzeSelected">分析选中</button>
+      </div>
+      <p class="hint" id="analysisSelectionSummary">先搜索候选，勾选一个或多个 ASIN 后统一分析。</p>
+      <div id="analysisCandidates"></div>
+      <div id="analysisSummary"></div>
+      <div class="chartGrid">
+        <div><h3>销量波动</h3><div id="salesTrend"></div></div>
+        <div><h3>销售额波动</h3><div id="revenueTrend"></div></div>
+        <div><h3>利润模型</h3><div id="analysisProfitModel"></div></div>
+        <div><h3>BSR波动</h3><div id="bsrTrend"></div></div>
+      </div>
+      <h3>BSR 优先级判断</h3>
+      <div id="bsrPriorityTable"></div>
+      <h3>关键词表现</h3>
+      <div id="keywordTable"></div>
+    </section>
+
+    <section id="tab-scoring" class="panel hidden">
+      <h2>评分体系</h2>
+      <p class="hint">当前版本先保留固定权重：需求30%、BSR20%、销售额15%、评论壁垒20%、人工判断15%。下一步可以在这里做成可编辑权重。</p>
+      <div class="inlineForm">
+        <input id="scoreVersion" placeholder="评分版本名，如 ignition-v1" />
+        <input id="scoreNotes" placeholder="备注，如 加重车型适配和供应链" />
+        <button id="btnSaveScore">保存当前评分版本</button>
+      </div>
+      <pre id="scoreResult"></pre>
+      <h3>评分历史</h3>
+      <div id="scoreHistoryTable"></div>
+    </section>
+
+    <section id="tab-files" class="panel hidden">
+      <h2>文件库</h2>
+      <h3>发送备份</h3>
+      <div id="backupTable"></div>
+      <h3>上传文件</h3>
+      <div id="fileTable"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

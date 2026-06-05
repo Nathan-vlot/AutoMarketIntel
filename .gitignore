@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+data/uploads/
+data/backups/
+data/cache_inbox/
+data/outputs/
+data/version_backups/
+!data/product_selection.sqlite
+*.pyc
+init_log.txt
+_run_log.txt
