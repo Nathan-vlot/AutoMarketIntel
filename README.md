@@ -14,6 +14,16 @@
 
 使用时请保持启动窗口不要关闭。
 
+## 停止方式
+
+最温和的方式：在 `start.bat` 的黑色窗口里按 `Ctrl+C`，按提示确认结束。
+
+也可以双击：
+
+`stop.bat`
+
+它会查找本机 `8000` 端口上的服务，先询问再停止，不会使用强制结束参数。SQLite 数据会在每次录入/导入时自动写入，不需要退出前手动保存。
+
 ## 文件夹说明
 
 - `data/uploads`：上传文件归档目录。
@@ -69,7 +79,7 @@ Backup strategy:
 - GitHub stores code and documentation.
 - SQLite stores the system data.
 - Excel Export is the human-readable report view and is saved under `data/exports/AutoMarketIntel_Master_YYYYMMDD_HHMMSS.xlsx`.
-- Advanced ZIP backup is optional and manual; use it only when moving the whole project or sharing a troubleshooting package.
+- Full project backup is manual: compress the whole project folder and name the archive by date.
 
 See:
 

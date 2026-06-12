@@ -21,9 +21,9 @@ Date: 2026-06-05
 
 Scope:
 
-- Simplified backup structure to `data/database`, `data/exports`, `data/uploads`, and `data/archive`.
+- Simplified backup structure to `data/database`, `data/exports`, and `data/uploads`.
 - Removed the requirement to keep old backup archives after user confirmed they are not needed.
-- Kept default workflow focused on Excel export; advanced ZIP backup is manual only.
+- Kept default workflow focused on Excel export; full project backups are manual date-named folder archives.
 
 ## v0.1 Stable
 

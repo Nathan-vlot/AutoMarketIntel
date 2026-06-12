@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import html
 import urllib.request
+import urllib.error
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -32,11 +33,12 @@ UNMATCHED_DIR = UPLOAD_DIR / "_unmatched_asin"
 OUTPUT_DIR = DATA_DIR / "outputs"
 EXPORT_DIR = DATA_DIR / "exports"
 ARCHIVE_DIR = DATA_DIR / "archive"
+CATEGORY_REPORT_DIR = DATA_DIR / "category_reports"
 DB_PATH = DATA_DIR / "product_selection.sqlite"
 CANONICAL_DB_PATH = DATA_DIR / "database" / "automarketintel.sqlite"
 REPORT_PATH = EXPORT_DIR / f"AutoMarketIntel_Master_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
 
-for folder in [DATA_DIR, UPLOAD_DIR, CACHE_DIR, UNMATCHED_DIR, OUTPUT_DIR, EXPORT_DIR, ARCHIVE_DIR]:
+for folder in [DATA_DIR, UPLOAD_DIR, CACHE_DIR, UNMATCHED_DIR, OUTPUT_DIR, EXPORT_DIR, CATEGORY_REPORT_DIR]:
     folder.mkdir(parents=True, exist_ok=True)
 
 if DB_PATH.exists() and not CANONICAL_DB_PATH.exists():
@@ -329,6 +331,118 @@ def init_db() -> None:
                 notes text,
                 created_at text
             );
+            create table if not exists category_market_library (
+                id integer primary key autoincrement,
+                category_name text,
+                category_name_en text,
+                category_keywords text,
+                marketplace text,
+                source_platform text,
+                analysis_period text,
+                monthly_sales real,
+                monthly_revenue real,
+                avg_price real,
+                product_count real,
+                brand_count real,
+                seller_count real,
+                growth_rate real,
+                market_concentration real,
+                opportunity_score real,
+                opportunity_notes text,
+                status text,
+                source_file text unique,
+                updated_at text,
+                imported_at text
+            );
+            create table if not exists category_trend (
+                id integer primary key autoincrement,
+                category_id integer,
+                period text,
+                monthly_sales real,
+                monthly_revenue real,
+                avg_bsr real,
+                avg_price real,
+                source_sheet text,
+                imported_at text
+            );
+            create table if not exists category_related_asin (
+                id integer primary key autoincrement,
+                category_id integer,
+                asin text,
+                ranking real,
+                brand text,
+                product_title text,
+                image_url text,
+                monthly_sales real,
+                sales_proportion real,
+                monthly_revenue real,
+                revenue_proportion real,
+                seller text,
+                fulfillment text,
+                price real,
+                launch_date text,
+                ratings real,
+                rating real,
+                reviews real,
+                relation_status text,
+                imported_at text,
+                unique(category_id, asin)
+            );
+            create table if not exists category_brand_concentration (
+                id integer primary key autoincrement,
+                category_id integer,
+                ranking real,
+                brand text,
+                products real,
+                new_products real,
+                monthly_sales real,
+                sales_proportion real,
+                monthly_revenue real,
+                revenue_proportion real,
+                avg_price real,
+                ratings real,
+                rating real,
+                reviews real,
+                imported_at text
+            );
+            create table if not exists category_seller_concentration (
+                id integer primary key autoincrement,
+                category_id integer,
+                ranking real,
+                seller_name text,
+                products real,
+                new_products real,
+                monthly_sales real,
+                sales_proportion real,
+                monthly_revenue real,
+                revenue_proportion real,
+                imported_at text
+            );
+            create table if not exists category_price_band (
+                id integer primary key autoincrement,
+                category_id integer,
+                price_band text,
+                products real,
+                sales real,
+                sales_proportion real,
+                monthly_revenue real,
+                revenue_proportion real,
+                imported_at text
+            );
+            create table if not exists candidate_asin (
+                asin text primary key,
+                category_id integer,
+                source text,
+                brand text,
+                product_title text,
+                price real,
+                monthly_sales real,
+                monthly_revenue real,
+                status text,
+                notes text,
+                created_at text,
+                updated_at text
+            );
             create index if not exists idx_product_snapshots_asin on product_snapshots(asin);
             create index if not exists idx_sales_history_asin_period on sales_history(asin, period);
             create index if not exists idx_bsr_history_asin_observed on bsr_history(asin, observed_at);
@@ -342,6 +456,10 @@ def init_db() -> None:
             create index if not exists idx_ocr_summary_imported_at on ocr_summary(imported_at);
             create index if not exists idx_review_issues_asin_created on review_issues(asin, created_at);
             create index if not exists idx_suppliers_asin_created on suppliers(asin, created_at);
+            create index if not exists idx_category_market_updated on category_market_library(updated_at);
+            create index if not exists idx_category_related_asin on category_related_asin(asin);
+            create index if not exists idx_category_related_category on category_related_asin(category_id);
+            create index if not exists idx_candidate_asin_updated on candidate_asin(updated_at);
             """
         )
         edit_cols = {row["name"] for row in conn.execute("pragma table_info(product_edits)").fetchall()}
@@ -406,6 +524,17 @@ def init_db() -> None:
         for col, col_type in score_extra_cols.items():
             if col not in score_cols:
                 conn.execute(f"alter table score_history add column {col} {col_type}")
+        category_cols = {row["name"] for row in conn.execute("pragma table_info(category_market_library)").fetchall()}
+        category_extra_cols = {
+            "category_name_en": "text",
+            "category_keywords": "text",
+        }
+        for col, col_type in category_extra_cols.items():
+            if col not in category_cols:
+                conn.execute(f"alter table category_market_library add column {col} {col_type}")
+        related_cols = {row["name"] for row in conn.execute("pragma table_info(category_related_asin)").fetchall()}
+        if "image_url" not in related_cols:
+            conn.execute("alter table category_related_asin add column image_url text")
 
 
 init_db()
@@ -509,6 +638,875 @@ def upload_rel_path(path: Path) -> str:
         return str(path.relative_to(UPLOAD_DIR)).replace("\\", "/")
     except ValueError:
         return path.name
+
+
+def category_report_rel_path(path: Path) -> str:
+    try:
+        return f"category_reports/{path.relative_to(CATEGORY_REPORT_DIR).as_posix()}"
+    except ValueError:
+        return f"category_reports/{path.name}" if CATEGORY_REPORT_DIR in path.parents else upload_rel_path(path)
+
+
+def parse_category_file_meta(path: Path) -> dict[str, str]:
+    stem = path.stem
+    marketplace = ""
+    period = ""
+    category_name = stem
+    market_match = re.match(r"(?P<market>[A-Z]{2})-Market-(?P<rest>.+)", stem, re.I)
+    if market_match:
+        marketplace = market_match.group("market").upper()
+        category_name = market_match.group("rest")
+    period_match = re.search(r"Last[-_\s]*(?P<days>\d+)[-_\s]*days", category_name, re.I)
+    if period_match:
+        period = f"Last {period_match.group('days')} days"
+        category_name = category_name[: period_match.start()]
+    category_name = re.sub(r"[-_]*\d{5,}$", "", category_name)
+    category_name = category_name.replace("（当前的）", "").replace("(当前的)", "")
+    category_name = re.sub(r"[-_\s]+$", "", category_name).strip(" -_")
+    return {
+        "category_name": category_name or path.stem,
+        "marketplace": marketplace or "US",
+        "analysis_period": period or "Last 30 days",
+        "source_platform": "卖家精灵",
+    }
+
+
+def is_category_market_report(path: Path) -> bool:
+    if path.suffix.lower() not in {".xlsx", ".xls"}:
+        return False
+    try:
+        xl = pd.ExcelFile(path)
+        sheets = {str(s).strip().lower() for s in xl.sheet_names}
+    except Exception:
+        return False
+    required = {"market analysis", "industry sell trends", "listing concentration"}
+    return required.issubset(sheets)
+
+
+def read_report_sheet(path: Path, sheet_name: str) -> pd.DataFrame:
+    try:
+        return clean_cols(pd.read_excel(path, sheet_name=sheet_name))
+    except Exception:
+        return pd.DataFrame()
+
+
+def extract_category_english_name(demand_df: pd.DataFrame, listing_df: pd.DataFrame) -> str:
+    if not demand_df.empty:
+        for col in demand_df.columns:
+            label = str(col or "").strip()
+            if label and label.lower() != "month":
+                return re.sub(r"\s+", " ", label).strip()
+    if not listing_df.empty and "Product Title" in listing_df.columns:
+        title = str(listing_df["Product Title"].dropna().head(1).tolist()[0] or "")
+        phrase_patterns = [
+            r"\bair oil separator\b",
+            r"\boil catch can\b",
+            r"\bfuel water separator\b",
+            r"\bfuel filter water separator\b",
+            r"\bwater separator\b",
+        ]
+        for pattern in phrase_patterns:
+            match = re.search(pattern, title, re.I)
+            if match:
+                return match.group(0)
+    return ""
+
+
+def extract_category_keywords(demand_df: pd.DataFrame, listing_df: pd.DataFrame, category_name_en: str) -> str:
+    terms: list[str] = []
+    if category_name_en:
+        terms.append(category_name_en)
+    if not demand_df.empty:
+        for col in demand_df.columns:
+            label = re.sub(r"\s+", " ", str(col or "").strip())
+            if label and label.lower() != "month":
+                terms.append(label)
+    title_text = " ".join(str(x or "") for x in listing_df.get("Product Title", pd.Series(dtype=object)).dropna().head(30).tolist()) if not listing_df.empty else ""
+    phrase_patterns = [
+        r"\bair oil separator\b",
+        r"\boil separator\b",
+        r"\boil catch can\b",
+        r"\bfuel water separator\b",
+        r"\bfuel filter water separator\b",
+        r"\bwater separator\b",
+        r"\bfuel filter\b",
+    ]
+    for pattern in phrase_patterns:
+        if re.search(pattern, title_text, re.I):
+            terms.append(re.search(pattern, title_text, re.I).group(0))
+    unique = []
+    seen = set()
+    for term in terms:
+        clean = re.sub(r"\s+", " ", term).strip().lower()
+        if len(clean) >= 5 and clean not in seen:
+            unique.append(clean)
+            seen.add(clean)
+    return " | ".join(unique)
+
+
+SAMPLE_STOPWORDS = {
+    "for", "with", "and", "the", "kit", "set", "new", "replacement", "compatible",
+    "auto", "car", "truck", "vehicle", "engine", "part", "parts", "system", "black",
+}
+
+OFF_CATEGORY_PATTERNS = [
+    (r"\bdiesel treatment\b", "柴油添加剂/油品"),
+    (r"\bfuel additive\b", "燃油添加剂"),
+    (r"\bdiesel fuel additive\b", "柴油添加剂"),
+    (r"\boil additive\b", "机油添加剂"),
+    (r"\bengine oil\b", "发动机油"),
+    (r"\bmotor oil\b", "机油"),
+    (r"\btransmission fluid\b", "变速箱油"),
+    (r"\bbrake fluid\b", "刹车油"),
+    (r"\bcoolant\b|\bantifreeze\b", "冷却液"),
+    (r"\bcetane\b", "柴油十六烷值添加剂"),
+    (r"\blubricity\b", "润滑添加剂"),
+    (r"\binjector cleaner\b", "喷油嘴清洁剂"),
+    (r"\bdpf\b", "DPF清洁/养护"),
+    (r"\boil filter\b", "机油滤清器"),
+    (r"\bfuel filter\b", "燃油滤清器"),
+    (r"\bair filter\b", "空气滤清器"),
+    (r"\bcabin air filter\b", "空调滤清器"),
+]
+
+
+def sample_tokens(text: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]+", text.lower())
+        if len(token) >= 3 and token not in SAMPLE_STOPWORDS
+    }
+
+
+def category_terms(category: dict[str, Any]) -> list[str]:
+    raw_terms = [
+        str(category.get("category_name") or ""),
+        str(category.get("category_name_en") or ""),
+        *str(category.get("category_keywords") or "").split("|"),
+    ]
+    terms = []
+    seen = set()
+    for term in raw_terms:
+        clean = re.sub(r"\s+", " ", term).strip().lower()
+        if len(clean) >= 3 and clean not in seen:
+            terms.append(clean)
+            seen.add(clean)
+    return terms
+
+
+def category_sample_quality(category: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+    title = str(row.get("product_title") or "").lower()
+    brand = str(row.get("brand") or "").lower()
+    haystack = f"{title} {brand}"
+    terms = category_terms(category)
+    phrase_hits = [term for term in terms if len(term) >= 5 and term in haystack]
+    term_tokens = set()
+    for term in terms:
+        term_tokens.update(sample_tokens(term))
+    token_hits = sorted(token for token in term_tokens if re.search(rf"\b{re.escape(token)}\b", haystack))
+
+    risk = 0
+    reasons = []
+    if not title.strip():
+        risk += 55
+        reasons.append("标题缺失，无法判断")
+    elif phrase_hits:
+        reasons.append(f"命中品类短语：{', '.join(phrase_hits[:2])}")
+    elif len(token_hits) >= 2:
+        risk += 20
+        reasons.append(f"命中核心词：{', '.join(token_hits[:4])}")
+    elif len(token_hits) == 1:
+        risk += 45
+        reasons.append(f"仅命中弱核心词：{token_hits[0]}")
+    else:
+        risk += 65
+        reasons.append("标题未命中品类核心词")
+
+    category_text = " ".join(terms)
+    off_hits = []
+    for pattern, label in OFF_CATEGORY_PATTERNS:
+        if re.search(pattern, haystack, re.I):
+            if "filter" in pattern and any(word in category_text for word in ["filter", "separator"]):
+                continue
+            off_hits.append(label)
+    if off_hits:
+        risk += 25 if phrase_hits else 35
+        reasons.append(f"出现偏离品类词：{', '.join(off_hits[:3])}")
+
+    risk = min(100, risk)
+    if risk >= 70:
+        status = "疑似错类"
+    elif risk >= 45:
+        status = "需人工复核"
+    else:
+        status = "看起来相关"
+    return {
+        "sample_quality_status": status,
+        "sample_quality_score": risk,
+        "sample_quality_reason": "；".join(reasons),
+    }
+
+
+def annotate_related_asin_quality(category: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    annotated = []
+    for row in rows:
+        item = dict(row)
+        item.update(category_sample_quality(category, item))
+        annotated.append(item)
+    return annotated
+
+
+def col_value(row: pd.Series, *names: str) -> Any:
+    wanted = {n.strip().lower() for n in names}
+    for col in row.index:
+        if str(col).strip().lower() in wanted:
+            return row[col]
+    return None
+
+
+def num_col(row: pd.Series, *names: str) -> float | None:
+    return number(col_value(row, *names))
+
+
+def text_col(row: pd.Series, *names: str) -> str:
+    value = col_value(row, *names)
+    if value is None or pd.isna(value):
+        return ""
+    return str(value).strip()
+
+
+def category_opportunity_note(
+    growth_rate: float | None,
+    brand_top3: float | None,
+    seller_top3: float | None,
+    main_price_band: str,
+    high_price_revenue_share: float | None,
+) -> str:
+    parts = []
+    if growth_rate is not None:
+        parts.append(f"近12个月销量增长 {growth_rate:.1f}%")
+    if brand_top3 is not None:
+        parts.append(f"Top3品牌销量占比 {brand_top3 * 100:.1f}%")
+    if seller_top3 is not None:
+        parts.append(f"Top3卖家销量占比 {seller_top3 * 100:.1f}%")
+    if main_price_band:
+        parts.append(f"主流价格带 {main_price_band}")
+    if high_price_revenue_share is not None:
+        parts.append(f"$80+价格带销售额占比 {high_price_revenue_share * 100:.1f}%")
+    if not parts:
+        return ""
+    return "；".join(parts)
+
+
+def score_category_market(
+    monthly_sales: float | None,
+    monthly_revenue: float | None,
+    growth_rate: float | None,
+    brand_top3: float | None,
+    seller_top3: float | None,
+    high_price_revenue_share: float | None,
+) -> float:
+    demand = min((monthly_sales or 0) / 10000 * 35, 35)
+    revenue = min((monthly_revenue or 0) / 400000 * 25, 25)
+    growth = max(min(((growth_rate or 0) + 20) / 60 * 15, 15), 0)
+    concentration = 15
+    if brand_top3 is not None:
+        concentration -= max(0, brand_top3 - 0.5) * 20
+    if seller_top3 is not None:
+        concentration -= max(0, seller_top3 - 0.5) * 15
+    premium = min((high_price_revenue_share or 0) * 10, 10)
+    return round(max(0, min(100, demand + revenue + growth + concentration + premium)), 1)
+
+
+def decision_band(value: float | None, bands: list[tuple[float, str]], default: str) -> str:
+    if value is None:
+        return default
+    for threshold, label in bands:
+        if value >= threshold:
+            return label
+    return default
+
+
+def top_share(rows: list[dict[str, Any]], field: str, n: int = 3) -> float | None:
+    values = [number(row.get(field)) or 0 for row in rows[:n]]
+    return sum(values) if values else None
+
+
+def main_price_band_from_rows(price_bands: list[dict[str, Any]]) -> str:
+    if not price_bands:
+        return ""
+    best = max(price_bands, key=lambda row: number(row.get("sales")) or 0)
+    return str(best.get("price_band") or "")
+
+
+def high_price_revenue_share_from_rows(price_bands: list[dict[str, Any]]) -> float:
+    total = 0.0
+    for row in price_bands:
+        label = str(row.get("price_band") or "").lower()
+        if any(token in label for token in ["80-150", "above150", "above 150"]):
+            total += number(row.get("revenue_proportion")) or 0
+    return total
+
+
+def entry_difficulty_score(category: dict[str, Any], brands: list[dict[str, Any]], sellers: list[dict[str, Any]], related_asins: list[dict[str, Any]]) -> dict[str, Any]:
+    brand_top3 = top_share(brands, "sales_proportion") or 0
+    seller_top3 = top_share(sellers, "sales_proportion") or 0
+    listing_top5 = sum((number(row.get("sales_proportion")) or 0) for row in related_asins[:5])
+    avg_price = number(category.get("avg_price")) or 0
+    brand_count = number(category.get("brand_count")) or 0
+    seller_count = number(category.get("seller_count")) or 0
+
+    supply = 2.0
+    if avg_price >= 80:
+        supply += 0.8
+    if avg_price >= 150:
+        supply += 0.6
+    if seller_count <= 12 and seller_count:
+        supply += 0.7
+    if brand_count <= 12 and brand_count:
+        supply += 0.5
+
+    brand = 1.5 + brand_top3 * 4.0
+    content = 2.0
+    if avg_price >= 50:
+        content += 0.4
+    if listing_top5 >= 0.55:
+        content += 0.7
+    if brand_top3 >= 0.55:
+        content += 0.4
+
+    traffic = 1.5 + max(seller_top3, listing_top5) * 4.0
+
+    dimensions = {
+        "supply_chain_barrier": round(min(5, supply), 1),
+        "brand_barrier": round(min(5, brand), 1),
+        "content_operation_barrier": round(min(5, content), 1),
+        "traffic_barrier": round(min(5, traffic), 1),
+    }
+    overall = round(sum(dimensions.values()) / len(dimensions), 1)
+    if overall >= 4:
+        level = "高"
+    elif overall >= 3:
+        level = "中"
+    else:
+        level = "低"
+    return {"overall": overall, "level": level, **dimensions}
+
+
+def build_decision_layer(
+    category: dict[str, Any],
+    trend: list[dict[str, Any]],
+    related_asins: list[dict[str, Any]],
+    product_matches: list[dict[str, Any]],
+    brands: list[dict[str, Any]],
+    sellers: list[dict[str, Any]],
+    price_bands: list[dict[str, Any]],
+) -> dict[str, Any]:
+    monthly_sales = number(category.get("monthly_sales")) or 0
+    monthly_revenue = number(category.get("monthly_revenue")) or 0
+    growth_rate = number(category.get("growth_rate"))
+    concentration = number(category.get("market_concentration")) or 0
+    main_price_band = main_price_band_from_rows(price_bands)
+    high_price_share = high_price_revenue_share_from_rows(price_bands)
+    opportunity = number(category.get("opportunity_score")) or 0
+    difficulty = entry_difficulty_score(category, brands, sellers, related_asins)
+
+    market_size = decision_band(monthly_revenue, [(800000, "大"), (250000, "中")], "小")
+    growth_label = "未知"
+    if growth_rate is not None:
+        growth_label = "增长" if growth_rate >= 12 else "稳定" if growth_rate >= -5 else "下滑"
+    competition_label = "高" if concentration >= 70 else "中" if concentration >= 45 else "低"
+
+    if difficulty["overall"] >= 4 and opportunity < 85:
+        next_action = "放弃"
+    elif opportunity >= 78 and difficulty["overall"] <= 3.2:
+        next_action = "进入评审"
+    elif opportunity >= 60 and difficulty["overall"] <= 3.8:
+        next_action = "值得深挖"
+    elif opportunity < 45 or (growth_rate is not None and growth_rate < -10):
+        next_action = "放弃"
+    else:
+        next_action = "观察中"
+
+    conclusion_parts = [
+        f"市场规模：{market_size}（月销量约 {monthly_sales:,.0f}，月销售额约 ${monthly_revenue:,.0f}）",
+        f"增长趋势：{growth_label}" + (f"（近12个月销量变化 {growth_rate:.1f}%）" if growth_rate is not None else ""),
+        f"竞争程度：{competition_label}（头部集中度约 {concentration:.1f}%）",
+        f"主流价格带：{main_price_band or '未知'}",
+    ]
+
+    why_win: list[str] = []
+    risks: list[str] = []
+    if growth_rate is not None and growth_rate >= 10:
+        why_win.append("需求趋势向上，适合继续寻找结构、套装或车型适配差异化。")
+    if concentration < 55:
+        why_win.append("头部集中度不算极端，仍有机会通过产品定义和内容运营切入。")
+    else:
+        risks.append("头部集中度偏高，需要验证是否被强品牌或强卖家压制。")
+    if high_price_share >= 0.12:
+        why_win.append("高价格带已有销售额占比，说明用户愿意为更完整方案或更高规格付费。")
+    if product_matches:
+        why_win.append(f"产品库已有 {len(product_matches)} 个相关 ASIN，可从现有样本继续拆解卖点、差评和供应链。")
+    if difficulty["overall"] >= 4:
+        risks.append("进入难度高，即使市场规模可观，也不应直接进入 Top 项目池。")
+    if not why_win:
+        why_win.append("暂未形成明确胜因，需要补充供应链、差评痛点、车型适配和竞品内容分析。")
+
+    return {
+        "market_conclusion": {
+            "market_size": market_size,
+            "growth_trend": growth_label,
+            "competition_degree": competition_label,
+            "main_price_band": main_price_band,
+            "summary": "；".join(conclusion_parts),
+        },
+        "next_action": next_action,
+        "entry_difficulty": difficulty,
+        "why_we_can_win": why_win,
+        "key_risks": risks,
+        "decision_note": f"{next_action}：机会分 {opportunity:.1f}，进入难度 {difficulty['overall']}/5（{difficulty['level']}）。",
+    }
+
+
+def normalize_related_asin_proportions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    sales_total = sum(number(row.get("monthly_sales")) or 0 for row in rows)
+    revenue_total = sum(number(row.get("monthly_revenue")) or 0 for row in rows)
+    normalized = []
+    for row in rows:
+        item = dict(row)
+        if sales_total:
+            item["sales_proportion"] = (number(item.get("monthly_sales")) or 0) / sales_total
+        if revenue_total:
+            item["revenue_proportion"] = (number(item.get("monthly_revenue")) or 0) / revenue_total
+        normalized.append(item)
+    return normalized
+
+
+def top_group_share(rows: list[dict[str, Any]], group_key: str, value_key: str = "monthly_sales", n: int = 3) -> float | None:
+    total = sum(number(row.get(value_key)) or 0 for row in rows)
+    if not total:
+        return None
+    grouped: dict[str, float] = {}
+    for row in rows:
+        key = str(row.get(group_key) or "").strip() or "Unknown"
+        grouped[key] = grouped.get(key, 0) + (number(row.get(value_key)) or 0)
+    return sum(sorted(grouped.values(), reverse=True)[:n]) / total
+
+
+def main_price_band_from_related(rows: list[dict[str, Any]]) -> str:
+    buckets = [
+        (0, 25, "0-25"),
+        (25, 50, "25-50"),
+        (50, 75, "50-75"),
+        (75, 100, "75-100"),
+        (100, 150, "100-150"),
+        (150, float("inf"), "150+"),
+    ]
+    totals = {label: 0.0 for _, _, label in buckets}
+    for row in rows:
+        price = number(row.get("price"))
+        sales = number(row.get("monthly_sales")) or 0
+        if price is None:
+            continue
+        for low, high, label in buckets:
+            if low <= price < high:
+                totals[label] += sales
+                break
+    best = max(totals.items(), key=lambda item: item[1], default=("", 0))
+    return best[0] if best[1] else ""
+
+
+def recalc_category_market_metrics(category_id: int) -> dict[str, Any]:
+    rows = query("select * from category_related_asin where category_id=?", (category_id,))
+    category_rows = query("select * from category_market_library where id=?", (category_id,))
+    if not category_rows:
+        raise HTTPException(status_code=404, detail="Category not found")
+    category = category_rows[0]
+    monthly_sales = sum(number(row.get("monthly_sales")) or 0 for row in rows)
+    monthly_revenue = sum(number(row.get("monthly_revenue")) or 0 for row in rows)
+    product_count = len(rows)
+    avg_price = (monthly_revenue / monthly_sales) if monthly_sales else None
+    brand_count = len({str(row.get("brand") or "").strip().lower() for row in rows if str(row.get("brand") or "").strip()})
+    seller_count = len({str(row.get("seller") or "").strip().lower() for row in rows if str(row.get("seller") or "").strip()})
+    brand_top3 = top_group_share(rows, "brand")
+    seller_top3 = top_group_share(rows, "seller")
+    market_concentration = round(max(brand_top3 or 0, seller_top3 or 0) * 100, 2) if rows else None
+    high_price_revenue_share = (sum((number(row.get("monthly_revenue")) or 0) for row in rows if (number(row.get("price")) or 0) >= 80) / monthly_revenue) if monthly_revenue else None
+    main_price_band = main_price_band_from_related(rows)
+    growth_rate = number(category.get("growth_rate"))
+    opportunity_score = score_category_market(monthly_sales, monthly_revenue, growth_rate, brand_top3, seller_top3, high_price_revenue_share)
+    opportunity_notes = category_opportunity_note(growth_rate, brand_top3, seller_top3, main_price_band, high_price_revenue_share)
+    with db() as conn:
+        conn.execute(
+            """
+            update category_market_library
+            set monthly_sales=?, monthly_revenue=?, avg_price=?, product_count=?, brand_count=?,
+                seller_count=?, market_concentration=?, opportunity_score=?, opportunity_notes=?, updated_at=?
+            where id=?
+            """,
+            (
+                monthly_sales,
+                monthly_revenue,
+                avg_price,
+                product_count,
+                brand_count,
+                seller_count,
+                market_concentration,
+                opportunity_score,
+                opportunity_notes,
+                now(),
+                category_id,
+            ),
+        )
+    return {
+        "monthly_sales": monthly_sales,
+        "monthly_revenue": monthly_revenue,
+        "avg_price": avg_price,
+        "product_count": product_count,
+        "brand_count": brand_count,
+        "seller_count": seller_count,
+        "market_concentration": market_concentration,
+        "opportunity_score": opportunity_score,
+        "opportunity_notes": opportunity_notes,
+    }
+
+
+def product_category_matches(category: dict[str, Any], related_asins: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    related_set = {str(row.get("asin") or "").upper() for row in related_asins}
+    keywords = [x.strip().lower() for x in str(category.get("category_keywords") or "").split("|") if x.strip()]
+    keywords = [kw for kw in keywords if len(kw) >= 5]
+    matches = []
+    for product in build_product_library():
+        asin = str(product.get("asin") or "").upper()
+        if not asin:
+            continue
+        haystack = " ".join(
+            str(product.get(key) or "")
+            for key in ["asin", "amazon_title", "custom_name", "brand", "category_path", "manual_notes"]
+        ).lower()
+        exact = asin in related_set
+        keyword = next((kw for kw in keywords if kw in haystack), "")
+        if exact or keyword:
+            row = dict(product)
+            row["category_match_type"] = "报告ASIN" if exact else "产品库关键词"
+            row["category_match_keyword"] = "" if exact else keyword
+            matches.append(row)
+    return sorted(matches, key=lambda r: (0 if r.get("category_match_type") == "报告ASIN" else 1, str(r.get("asin") or "")))
+
+
+def category_matches_for_product(product: dict[str, Any], categories: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    asin = str(product.get("asin") or "").upper().strip()
+    if not asin:
+        return []
+    if categories is None:
+        categories = query("select * from category_market_library order by updated_at desc")
+    related_rows = query(
+        """
+        select r.*, c.category_name, c.category_name_en, c.opportunity_score as category_opportunity_score, c.status as category_status
+        from category_related_asin r
+        join category_market_library c on c.id=r.category_id
+        where upper(r.asin)=?
+        """,
+        (asin,),
+    )
+    related_by_category = {row["category_id"]: row for row in related_rows}
+    haystack = " ".join(
+        str(product.get(key) or "")
+        for key in ["asin", "amazon_title", "title", "custom_name", "brand", "category_path", "manual_notes"]
+    ).lower()
+    matches = []
+    seen: set[int] = set()
+    for category in categories:
+        category_id = int(category["id"])
+        related = related_by_category.get(category_id)
+        if related:
+            matches.append(
+                {
+                    "category_id": category_id,
+                    "category_name": category.get("category_name"),
+                    "category_name_en": category.get("category_name_en"),
+                    "category_status": category.get("status"),
+                    "category_opportunity_score": category.get("opportunity_score"),
+                    "match_type": "报告ASIN",
+                    "match_keyword": "",
+                    "ranking": related.get("ranking"),
+                    "sales_proportion": related.get("sales_proportion"),
+                    "revenue_proportion": related.get("revenue_proportion"),
+                    "category_monthly_sales": category.get("monthly_sales"),
+                    "category_monthly_revenue": category.get("monthly_revenue"),
+                    "asin_monthly_sales": related.get("monthly_sales"),
+                    "asin_monthly_revenue": related.get("monthly_revenue"),
+                }
+            )
+            seen.add(category_id)
+            continue
+        keywords = [x.strip().lower() for x in str(category.get("category_keywords") or "").split("|") if x.strip()]
+        keyword = next((kw for kw in keywords if len(kw) >= 5 and kw in haystack), "")
+        if keyword:
+            matches.append(
+                {
+                    "category_id": category_id,
+                    "category_name": category.get("category_name"),
+                    "category_name_en": category.get("category_name_en"),
+                    "category_status": category.get("status"),
+                    "category_opportunity_score": category.get("opportunity_score"),
+                    "match_type": "产品库关键词",
+                    "match_keyword": keyword,
+                    "ranking": "",
+                    "sales_proportion": "",
+                    "revenue_proportion": "",
+                    "category_monthly_sales": category.get("monthly_sales"),
+                    "category_monthly_revenue": category.get("monthly_revenue"),
+                    "asin_monthly_sales": product.get("monthly_sales"),
+                    "asin_monthly_revenue": product.get("monthly_revenue"),
+                }
+            )
+            seen.add(category_id)
+    return sorted(matches, key=lambda r: (0 if r.get("match_type") == "报告ASIN" else 1, -(r.get("category_opportunity_score") or 0)))
+
+
+def import_category_market_excel(path: Path) -> dict[str, Any]:
+    imported_at = now()
+    meta = parse_category_file_meta(path)
+    archived = CATEGORY_REPORT_DIR / path.name
+    if path.resolve() != archived.resolve():
+        shutil.copy2(path, archived)
+    source_ref = category_report_rel_path(archived)
+
+    market_df = read_report_sheet(path, "Market Analysis")
+    demand_df = read_report_sheet(path, "Industry Demand and Trends")
+    trend_df = read_report_sheet(path, "Industry Sell Trends")
+    listing_df = read_report_sheet(path, "Listing Concentration")
+    brand_df = read_report_sheet(path, "Brand Concentration")
+    seller_df = read_report_sheet(path, "Seller Concentration")
+    price_df = read_report_sheet(path, "Price")
+    category_name_en = extract_category_english_name(demand_df, listing_df)
+    category_keywords = extract_category_keywords(demand_df, listing_df, category_name_en)
+
+    all_row = market_df.iloc[0] if not market_df.empty else pd.Series(dtype=object)
+    product_count = num_col(all_row, "Sample Size")
+    avg_sales = num_col(all_row, "Avg. Monthly Unit Sales")
+    avg_revenue = num_col(all_row, "Avg. Monthly Revenue($)")
+    avg_price = num_col(all_row, "Avg. Price($)")
+
+    monthly_sales = None
+    monthly_revenue = None
+    growth_rate = None
+    if not trend_df.empty:
+        trend_df = trend_df.dropna(how="all")
+        if len(trend_df):
+            latest = trend_df.iloc[-1]
+            monthly_sales = num_col(latest, "Monthly Sales")
+            monthly_revenue = num_col(latest, "Monthly Revenue($)")
+            if len(trend_df) >= 13:
+                prev = num_col(trend_df.iloc[-13], "Monthly Sales")
+                if prev:
+                    growth_rate = round(((monthly_sales or 0) - prev) / prev * 100, 2)
+    if monthly_sales is None and avg_sales is not None and product_count is not None:
+        monthly_sales = avg_sales * product_count
+    if monthly_revenue is None and avg_revenue is not None and product_count is not None:
+        monthly_revenue = avg_revenue * product_count
+
+    brand_count = len(brand_df.dropna(how="all")) if not brand_df.empty else None
+    seller_count = len(seller_df.dropna(how="all")) if not seller_df.empty else None
+    brand_top3 = None
+    seller_top3 = None
+    if not brand_df.empty:
+        brand_top3 = sum(number(v) or 0 for v in brand_df.get("Sales Proportion", pd.Series(dtype=object)).head(3).tolist())
+    if not seller_df.empty:
+        seller_top3 = sum(number(v) or 0 for v in seller_df.get("Sales Proportion", pd.Series(dtype=object)).head(3).tolist())
+    market_concentration = round(max(brand_top3 or 0, seller_top3 or 0) * 100, 2) if (brand_top3 or seller_top3) else None
+
+    main_price_band = ""
+    high_price_revenue_share = 0.0
+    if not price_df.empty:
+        price_rows = price_df.dropna(how="all")
+        if len(price_rows):
+            best = max(price_rows.to_dict("records"), key=lambda r: number(r.get("Sales")) or 0)
+            main_price_band = str(best.get("Price($)") or "")
+            for _, row in price_rows.iterrows():
+                label = text_col(row, "Price($)").lower()
+                revenue_share = num_col(row, "Revenue Proportion") or 0
+                if any(token in label for token in ["80-150", "above150", "above 150"]):
+                    high_price_revenue_share += revenue_share
+
+    opportunity_score = score_category_market(monthly_sales, monthly_revenue, growth_rate, brand_top3, seller_top3, high_price_revenue_share)
+    status = "有机会" if opportunity_score >= 72 else "观察中" if opportunity_score >= 45 else "暂不进入"
+    opportunity_notes = category_opportunity_note(growth_rate, brand_top3, seller_top3, main_price_band, high_price_revenue_share)
+
+    with db() as conn:
+        conn.execute(
+            """
+            insert into category_market_library(
+                category_name,category_name_en,category_keywords,marketplace,source_platform,analysis_period,monthly_sales,monthly_revenue,avg_price,
+                product_count,brand_count,seller_count,growth_rate,market_concentration,opportunity_score,
+                opportunity_notes,status,source_file,updated_at,imported_at
+            ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            on conflict(source_file) do update set
+                category_name=excluded.category_name,
+                category_name_en=excluded.category_name_en,
+                category_keywords=excluded.category_keywords,
+                marketplace=excluded.marketplace,
+                source_platform=excluded.source_platform,
+                analysis_period=excluded.analysis_period,
+                monthly_sales=excluded.monthly_sales,
+                monthly_revenue=excluded.monthly_revenue,
+                avg_price=excluded.avg_price,
+                product_count=excluded.product_count,
+                brand_count=excluded.brand_count,
+                seller_count=excluded.seller_count,
+                growth_rate=excluded.growth_rate,
+                market_concentration=excluded.market_concentration,
+                opportunity_score=excluded.opportunity_score,
+                opportunity_notes=excluded.opportunity_notes,
+                status=excluded.status,
+                updated_at=excluded.updated_at,
+                imported_at=excluded.imported_at
+            """,
+            (
+                meta["category_name"],
+                category_name_en,
+                category_keywords,
+                meta["marketplace"],
+                meta["source_platform"],
+                meta["analysis_period"],
+                monthly_sales,
+                monthly_revenue,
+                avg_price,
+                product_count,
+                brand_count,
+                seller_count,
+                growth_rate,
+                market_concentration,
+                opportunity_score,
+                opportunity_notes,
+                status,
+                source_ref,
+                imported_at,
+                imported_at,
+            ),
+        )
+        category_id = conn.execute("select id from category_market_library where source_file=?", (source_ref,)).fetchone()["id"]
+        for table in [
+            "category_trend",
+            "category_related_asin",
+            "category_brand_concentration",
+            "category_seller_concentration",
+            "category_price_band",
+        ]:
+            conn.execute(f"delete from {table} where category_id=?", (category_id,))
+
+        for _, row in trend_df.iterrows():
+            period = text_col(row, "month")
+            if not period:
+                continue
+            conn.execute(
+                "insert into category_trend(category_id,period,monthly_sales,monthly_revenue,avg_bsr,avg_price,source_sheet,imported_at) values(?,?,?,?,?,?,?,?)",
+                (category_id, period, num_col(row, "Monthly Sales"), num_col(row, "Monthly Revenue($)"), num_col(row, "Avg.BSR"), None, "Industry Sell Trends", imported_at),
+            )
+        for _, row in listing_df.iterrows():
+            asin = text_col(row, "ASIN").upper()
+            if not asin:
+                continue
+            conn.execute(
+                """
+                insert into category_related_asin(
+                    category_id,asin,ranking,brand,product_title,image_url,monthly_sales,sales_proportion,
+                    monthly_revenue,revenue_proportion,seller,fulfillment,price,launch_date,ratings,rating,reviews,
+                    relation_status,imported_at
+                ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    category_id,
+                    asin,
+                    num_col(row, "Ranking"),
+                    text_col(row, "Brand"),
+                    text_col(row, "Product Title"),
+                    "",
+                    num_col(row, "Monthly Sales"),
+                    num_col(row, "Sales Proportion"),
+                    num_col(row, "Monthly Revenue($)"),
+                    num_col(row, "Revenue Proportion"),
+                    text_col(row, "Sellers"),
+                    text_col(row, "Fulfillment"),
+                    num_col(row, "Price($)"),
+                    text_col(row, "Launch Date"),
+                    num_col(row, "Ratings"),
+                    num_col(row, "Rating"),
+                    num_col(row, "reviews"),
+                    "观察中",
+                    imported_at,
+                ),
+            )
+        for _, row in brand_df.iterrows():
+            brand = text_col(row, "Brand")
+            if not brand:
+                continue
+            conn.execute(
+                """
+                insert into category_brand_concentration(
+                    category_id,ranking,brand,products,new_products,monthly_sales,sales_proportion,
+                    monthly_revenue,revenue_proportion,avg_price,ratings,rating,reviews,imported_at
+                ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    category_id,
+                    num_col(row, "Ranking"),
+                    brand,
+                    num_col(row, "Products"),
+                    num_col(row, "New Products"),
+                    num_col(row, "Monthly Sales"),
+                    num_col(row, "Sales Proportion"),
+                    num_col(row, "Monthly Revenue($)"),
+                    num_col(row, "Revenue Proportion"),
+                    num_col(row, "Avg.Price($)"),
+                    num_col(row, "ratings"),
+                    num_col(row, "rating"),
+                    num_col(row, "reviews"),
+                    imported_at,
+                ),
+            )
+        for _, row in seller_df.iterrows():
+            seller = text_col(row, "Seller Name")
+            if not seller:
+                continue
+            conn.execute(
+                """
+                insert into category_seller_concentration(
+                    category_id,ranking,seller_name,products,new_products,monthly_sales,sales_proportion,
+                    monthly_revenue,revenue_proportion,imported_at
+                ) values(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    category_id,
+                    num_col(row, "Ranking"),
+                    seller,
+                    num_col(row, "Products"),
+                    num_col(row, "New Products"),
+                    num_col(row, "Monthly Sales"),
+                    num_col(row, "Sales Proportion"),
+                    num_col(row, "Monthly Revenue($)"),
+                    num_col(row, "Revenue Proportion"),
+                    imported_at,
+                ),
+            )
+        for _, row in price_df.iterrows():
+            band = text_col(row, "Price($)")
+            if not band:
+                continue
+            conn.execute(
+                "insert into category_price_band(category_id,price_band,products,sales,sales_proportion,monthly_revenue,revenue_proportion,imported_at) values(?,?,?,?,?,?,?,?)",
+                (category_id, band, num_col(row, "Products"), num_col(row, "Sales"), num_col(row, "Sales Proportion"), num_col(row, "Monthly Revenue($)"), num_col(row, "Revenue Proportion"), imported_at),
+            )
+    return {
+        "category_id": category_id,
+        "category_name": meta["category_name"],
+        "related_asins": int(len(listing_df.dropna(how="all"))) if not listing_df.empty else 0,
+        "trend_rows": int(len(trend_df.dropna(how="all"))) if not trend_df.empty else 0,
+        "brand_rows": int(len(brand_df.dropna(how="all"))) if not brand_df.empty else 0,
+        "seller_rows": int(len(seller_df.dropna(how="all"))) if not seller_df.empty else 0,
+        "price_rows": int(len(price_df.dropna(how="all"))) if not price_df.empty else 0,
+    }
 
 
 def detect_asin_and_label_from_name(file_name: str) -> tuple[str, str]:
@@ -1081,6 +2079,10 @@ def import_excel(path: Path) -> dict[str, Any]:
     asin_match = ASIN_RE.search((path.name + " " + path.stem).upper())
     asin_from_name = asin_match.group(0).upper() if asin_match else ""
 
+    if is_category_market_report(path):
+        rows["category"] = import_category_market_excel(path)
+        return rows
+
     if path.suffix.lower() == ".csv":
         sheets = {"CSV": pd.read_csv(path)}
     else:
@@ -1523,6 +2525,17 @@ def amazon_us_url(asin: str) -> str:
     return f"https://www.amazon.com/dp/{asin.upper().strip()}"
 
 
+def amazon_fetch_urls(asin: str, url: str = "") -> list[str]:
+    asin = asin.upper().strip()
+    urls = [f"{amazon_us_url(asin)}?th=1&psc=1", amazon_us_url(asin)]
+    if url:
+        urls.append(url)
+        sep = "&" if "?" in url else "?"
+        urls.append(f"{url}{sep}th=1&psc=1")
+    seen: set[str] = set()
+    return [x for x in urls if x and not (x in seen or seen.add(x))]
+
+
 def text_between(pattern: str, source: str) -> str:
     match = re.search(pattern, source, re.I | re.S)
     if not match:
@@ -1531,33 +2544,148 @@ def text_between(pattern: str, source: str) -> str:
     return html.unescape(re.sub(r"\s+", " ", value)).strip()
 
 
-def fetch_amazon_public_fields(url: str) -> dict[str, Any]:
+def best_amazon_image_url(page: str) -> str:
+    image_urls: list[tuple[int, str]] = []
+    for match in re.finditer(r'data-a-dynamic-image=["\']([^"\']+)["\']', page, re.I | re.S):
+        raw = html.unescape(match.group(1))
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            data = {}
+        for url, size in data.items():
+            area = 0
+            if isinstance(size, list) and len(size) >= 2:
+                area = int((size[0] or 0) * (size[1] or 0))
+            image_urls.append((area, url))
+    for pattern in [
+        r'"hiRes"\s*:\s*"([^"]+)"',
+        r"'hiRes'\s*:\s*'([^']+)'",
+        r'"large"\s*:\s*"([^"]+)"',
+        r"'large'\s*:\s*'([^']+)'",
+        r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<img[^>]+id=["\']landingImage["\'][^>]+data-old-hires=["\']([^"\']+)["\']',
+        r'<img[^>]+id=["\']landingImage["\'][^>]+src=["\']([^"\']+)["\']',
+    ]:
+        for match in re.finditer(pattern, page, re.I | re.S):
+            image_urls.append((10**9 if "hiRes" in pattern or "og:image" in pattern else 1, match.group(1)))
+    if not image_urls:
+        return ""
+    return html.unescape(sorted(image_urls, key=lambda item: item[0], reverse=True)[0][1]).replace("\\/", "/")
+
+
+def extract_amazon_category_path(page: str) -> str:
+    breadcrumb_match = re.search(
+        r'id=["\']wayfinding-breadcrumbs_feature_div["\'][^>]*>(.*?)</ul>',
+        page,
+        re.I | re.S,
+    )
+    if breadcrumb_match:
+        crumbs = [
+            re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", crumb))).strip()
+            for crumb in re.findall(r"<a[^>]*>(.*?)</a>", breadcrumb_match.group(1), re.I | re.S)
+        ]
+        crumbs = [crumb for crumb in crumbs if crumb]
+        if crumbs:
+            return " > ".join(crumbs)
+    description = text_between(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']', page)
+    desc_match = re.search(r":\s*([^:]+?)\s*-\s*Amazon\.com", description, re.I)
+    title_category = ""
+    title = text_between(r"<title[^>]*>(.*?)</title>", page)
+    title_match = re.search(r"\s:\s*([^:]+?)\s*$", title)
+    if title_match:
+        title_category = title_match.group(1).strip()
+    if desc_match and title_category:
+        return f"{title_category} > {desc_match.group(1).strip()}"
+    return title_category
+
+
+def extract_amazon_public_fields_from_page(page: str) -> dict[str, Any]:
+    title = text_between(r'id=["\']productTitle["\'][^>]*>(.*?)</span>', page)
+    if not title:
+        title = text_between(r"<title[^>]*>(.*?)</title>", page)
+        title = re.sub(r"\s*:\s*Amazon\..*$", "", title, flags=re.I).strip()
+    brand = (
+        text_between(r'id=["\']bylineInfo["\'][^>]*>(.*?)</a>', page)
+        or text_between(r'id=["\']bylineInfo["\'][^>]*>(.*?)</span>', page)
+        or text_between(r'id=["\']brand["\'][^>]*>(.*?)</[^>]+>', page)
+    )
+    brand = re.sub(r"^(Visit the|Brand:)\s+", "", brand, flags=re.I).replace(" Store", "").strip()
+    rating_avg = first_number(r'([0-5]\.[0-9])\s+out of 5 stars', page)
+    image_url = best_amazon_image_url(page)
+    category_path = extract_amazon_category_path(page)
+    return {k: v for k, v in {"amazon_title": title, "brand": brand, "rating_avg": rating_avg, "image_url": image_url, "category_path": category_path}.items() if v not in [None, ""]}
+
+
+def fetch_amazon_page(url: str) -> str:
     req = urllib.request.Request(
         url,
         headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
         },
     )
     with urllib.request.urlopen(req, timeout=12) as resp:
-        page = resp.read().decode("utf-8", errors="ignore")
-    if "captcha" in page.lower() or "robot check" in page.lower():
+        return resp.read().decode("utf-8", errors="ignore")
+
+
+def fetch_amazon_public_fields(url: str, asin: str = "") -> dict[str, Any]:
+    asin = (asin or extract_asin_from_url_or_text(url)).upper().strip()
+    if not asin:
+        raise HTTPException(status_code=400, detail="Cannot find ASIN in the URL. Please enter ASIN manually.")
+    last_robot_check = False
+    last_error = ""
+    for fetch_url in amazon_fetch_urls(asin, url):
+        try:
+            page = fetch_amazon_page(fetch_url)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = str(exc)
+            continue
+        if "captcha" in page.lower() or "robot check" in page.lower():
+            last_robot_check = True
+            continue
+        fields = extract_amazon_public_fields_from_page(page)
+        if fields:
+            return fields
+    if last_robot_check:
         raise HTTPException(status_code=409, detail="Amazon returned captcha/robot check. URL has been saved, please use screenshot or pasted text for fields.")
-    title = text_between(r'id=["\']productTitle["\'][^>]*>(.*?)</span>', page)
-    brand = text_between(r'id=["\']bylineInfo["\'][^>]*>(.*?)</a>', page)
-    brand = re.sub(r"^(Visit the|Brand:)\s+", "", brand, flags=re.I).replace(" Store", "").strip()
-    rating_avg = first_number(r'([0-5]\.[0-9])\s+out of 5 stars', page)
-    image_url = ""
-    og_match = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]*>', page, re.I | re.S)
-    if og_match:
-        image_url = text_between(r'content=["\']([^"\']+)["\']', og_match.group(0))
-    if not image_url:
-        landing_match = re.search(r'<img[^>]+id=["\']landingImage["\'][^>]*>|<img[^>]+data-a-image-name=["\']landingImage["\'][^>]*>', page, re.I | re.S)
-        if landing_match:
-            tag = landing_match.group(0)
-            image_url = text_between(r'data-old-hires=["\']([^"\']+)["\']', tag) or text_between(r'src=["\']([^"\']+)["\']', tag)
-    image_url = html.unescape(image_url)
-    return {k: v for k, v in {"amazon_title": title, "brand": brand, "rating_avg": rating_avg, "image_url": image_url}.items() if v not in [None, ""]}
+    raise HTTPException(status_code=502, detail=f"Amazon page did not expose readable product fields. {last_error}".strip())
+
+
+def update_category_related_asin_images(category_id: int, limit: int = 30) -> dict[str, Any]:
+    rows = query(
+        """
+        select id, asin
+        from category_related_asin
+        where category_id=?
+          and coalesce(image_url, '')=''
+        order by coalesce(ranking, 999999), coalesce(monthly_sales, 0) desc
+        limit ?
+        """,
+        (category_id, limit),
+    )
+    items: list[dict[str, Any]] = []
+    updated = 0
+    with db() as conn:
+        for row in rows:
+            asin = str(row.get("asin") or "").upper().strip()
+            if not asin or not ASIN_RE.fullmatch(asin):
+                items.append({"asin": asin, "updated": False, "warning": "Invalid ASIN"})
+                continue
+            try:
+                fields = fetch_amazon_public_fields(amazon_us_url(asin), asin)
+                image_url = str(fields.get("image_url") or "").strip()
+                if image_url:
+                    conn.execute("update category_related_asin set image_url=? where id=?", (image_url, row["id"]))
+                    updated += 1
+                    items.append({"asin": asin, "updated": True, "image_url": image_url})
+                else:
+                    items.append({"asin": asin, "updated": False, "warning": "No image found"})
+            except HTTPException as exc:
+                items.append({"asin": asin, "updated": False, "warning": str(exc.detail)})
+            except Exception as exc:
+                items.append({"asin": asin, "updated": False, "warning": str(exc)})
+    return {"checked": len(rows), "updated": updated, "items": items}
 
 
 def build_product_library() -> list[dict[str, Any]]:
@@ -1566,7 +2694,9 @@ def build_product_library() -> list[dict[str, Any]]:
     text_latest = latest_by_asin(query("select * from text_entries order by created_at asc"), "created_at")
     core_latest = latest_by_asin(query("select * from core_data_entries order by created_at asc"), "created_at")
     edits = {str(r.get("asin") or "").upper(): r for r in query("select * from product_edits")}
-    asins = sorted(set(scores) | set(manual_latest) | set(text_latest) | set(core_latest) | set(edits))
+    candidates = {str(r.get("asin") or "").upper(): r for r in query("select * from candidate_asin")}
+    categories = query("select * from category_market_library order by updated_at desc")
+    asins = sorted(set(scores) | set(manual_latest) | set(text_latest) | set(core_latest) | set(edits) | set(candidates))
     rows: list[dict[str, Any]] = []
     for asin in asins:
         score = scores.get(asin, {})
@@ -1574,11 +2704,12 @@ def build_product_library() -> list[dict[str, Any]]:
         text = text_latest.get(asin, {})
         core = core_latest.get(asin, {})
         edit = edits.get(asin, {})
+        candidate = candidates.get(asin, {})
         row = {
             "asin": asin,
             "custom_name": manual.get("product_name") or "",
-            "amazon_title": text.get("title") or score.get("title") or core.get("query") or "",
-            "brand": text.get("brand") or score.get("brand") or core.get("brand") or "",
+            "amazon_title": text.get("title") or score.get("title") or core.get("query") or candidate.get("product_title") or "",
+            "brand": text.get("brand") or score.get("brand") or core.get("brand") or candidate.get("brand") or "",
             "modification_lane": manual.get("modification_lane") or score.get("modification_lane") or "",
             "vehicle_fitment": manual.get("vehicle_fitment") or score.get("vehicle_fitment") or " | ".join(
                 x for x in [text.get("fitment_years"), text.get("fitment_models")] if x
@@ -1589,11 +2720,11 @@ def build_product_library() -> list[dict[str, Any]]:
             "material": text.get("material") or "",
             "connector_type": text.get("connector_type") or "",
             "opportunity_score": score.get("opportunity_score"),
-            "monthly_sales": score.get("monthly_sales") or text.get("monthly_sales") or core.get("monthly_sales"),
-            "monthly_revenue": score.get("monthly_revenue") or text.get("monthly_revenue") or core.get("monthly_revenue"),
+            "monthly_sales": score.get("monthly_sales") or text.get("monthly_sales") or core.get("monthly_sales") or candidate.get("monthly_sales"),
+            "monthly_revenue": score.get("monthly_revenue") or text.get("monthly_revenue") or core.get("monthly_revenue") or candidate.get("monthly_revenue"),
             "small_bsr": score.get("small_bsr") or text.get("small_bsr"),
             "large_bsr": score.get("large_bsr") or text.get("large_bsr"),
-            "price": score.get("price") or text.get("price") or core.get("price"),
+            "price": score.get("price") or text.get("price") or core.get("price") or candidate.get("price"),
             "review_count": score.get("review_count") or core.get("review_count"),
             "rating_avg": score.get("rating_avg") or core.get("rating_avg"),
             "fulfillment": text.get("fulfillment") or "",
@@ -1630,11 +2761,19 @@ def build_product_library() -> list[dict[str, Any]]:
             "core_source_type": core.get("source_type") or "",
             "traffic_keywords": core.get("traffic_keywords") or "",
             "manual_notes": manual.get("notes") or score.get("manual_notes") or "",
-            "updated_at": max(str(manual.get("created_at") or ""), str(text.get("created_at") or ""), str(core.get("created_at") or ""), str(edit.get("updated_at") or "")),
+            "candidate_status": candidate.get("status") or "",
+            "updated_at": max(str(manual.get("created_at") or ""), str(text.get("created_at") or ""), str(core.get("created_at") or ""), str(edit.get("updated_at") or ""), str(candidate.get("updated_at") or "")),
         }
         for key, value in edit.items():
             if key in row and value not in [None, ""]:
                 row[key] = value
+        category_matches = category_matches_for_product(row, categories)
+        row["category_matches"] = category_matches
+        row["category_summary"] = " | ".join(
+            f"{match.get('category_name')}({match.get('match_type')})"
+            for match in category_matches[:3]
+            if match.get("category_name")
+        )
         rows.append(row)
     return rows
 
@@ -2359,7 +3498,6 @@ def health():
         "upload_dir": str(UPLOAD_DIR),
         "cache_dir": str(CACHE_DIR),
         "report_path": str(export_path()),
-        "archive_dir": str(ARCHIVE_DIR),
     }
 
 
@@ -2516,6 +3654,141 @@ def get_core_data(asin: str = "", source_type: str = ""):
     return {"items": query(f"select * from core_data_entries{where} order by created_at desc limit 500", tuple(args))}
 
 
+@app.get("/api/categories")
+def category_list():
+    categories = query(
+        """
+        select c.*,
+               (select count(*) from category_related_asin r where r.category_id=c.id) as related_asin_count
+        from category_market_library c
+        order by updated_at desc, id desc
+        """
+    )
+    related_by_category = {
+        row["id"]: query("select * from category_related_asin where category_id=?", (row["id"],))
+        for row in categories
+    }
+    for row in categories:
+        related_rows = annotate_related_asin_quality(row, related_by_category.get(row["id"], []))
+        row["product_library_match_count"] = len(product_category_matches(row, related_rows))
+        row["suspect_sample_count"] = sum(1 for item in related_rows if item.get("sample_quality_status") == "疑似错类")
+        row["review_sample_count"] = sum(1 for item in related_rows if item.get("sample_quality_status") == "需人工复核")
+    return {
+        "items": categories
+    }
+
+
+@app.post("/api/categories/upload")
+def upload_category_report(file: UploadFile = File(...)):
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="empty file name")
+    suffix = Path(file.filename).suffix.lower()
+    if suffix not in {".xlsx", ".xls"}:
+        raise HTTPException(status_code=400, detail="Please upload a SellerSprite Excel category report")
+    target = CATEGORY_REPORT_DIR / Path(file.filename).name
+    if target.exists():
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = CATEGORY_REPORT_DIR / f"{target.stem}_{stamp}{target.suffix}"
+    with target.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+    if not is_category_market_report(target):
+        target.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="This Excel does not look like a SellerSprite category market report")
+    result = import_category_market_excel(target)
+    register_source_file(target)
+    return {"ok": True, "file": category_report_rel_path(target), "result": result}
+
+
+@app.get("/api/categories/{category_id}")
+def category_detail(category_id: int):
+    rows = query("select * from category_market_library where id=?", (category_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Category not found")
+    related_asins = query(
+        """
+        select r.*
+        from category_related_asin r
+        where r.category_id=?
+        order by coalesce(r.ranking, 999999), coalesce(r.monthly_sales, 0) desc
+        """,
+        (category_id,),
+    )
+    related_asins = normalize_related_asin_proportions(related_asins)
+    related_asins = annotate_related_asin_quality(rows[0], related_asins)
+    trend = query("select * from category_trend where category_id=? order by period", (category_id,))
+    product_matches = product_category_matches(rows[0], related_asins)
+    brands = query("select * from category_brand_concentration where category_id=? order by coalesce(ranking, 999999)", (category_id,))
+    sellers = query("select * from category_seller_concentration where category_id=? order by coalesce(ranking, 999999)", (category_id,))
+    price_bands = query("select * from category_price_band where category_id=? order by id", (category_id,))
+    return {
+        "category": rows[0],
+        "decision_layer": build_decision_layer(rows[0], trend, related_asins, product_matches, brands, sellers, price_bands),
+        "trend": trend,
+        "related_asins": related_asins,
+        "product_matches": product_matches,
+        "brands": brands,
+        "sellers": sellers,
+        "price_bands": price_bands,
+    }
+
+
+@app.post("/api/categories/{category_id}/status")
+def update_category_status(category_id: int, payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    status = str(payload.get("status") or "").strip()
+    notes = str(payload.get("opportunity_notes") or "").strip()
+    allowed = {"观察中", "有机会", "暂不进入"}
+    if status and status not in allowed:
+        raise HTTPException(status_code=400, detail="Invalid category status")
+    with db() as conn:
+        existing = conn.execute("select id from category_market_library where id=?", (category_id,)).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Category not found")
+        if status:
+            conn.execute("update category_market_library set status=?, opportunity_notes=?, updated_at=? where id=?", (status, notes, now(), category_id))
+        else:
+            conn.execute("update category_market_library set opportunity_notes=?, updated_at=? where id=?", (notes, now(), category_id))
+    return {"ok": True}
+
+
+@app.post("/api/categories/{category_id}/related-images")
+def refresh_category_related_images(category_id: int, payload: dict[str, Any] | None = None):
+    rows = query("select id from category_market_library where id=?", (category_id,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Category not found")
+    payload = payload or {}
+    limit = int(number(payload.get("limit")) or 30)
+    limit = max(1, min(limit, 80))
+    return {"ok": True, **update_category_related_asin_images(category_id, limit=limit)}
+
+
+@app.post("/api/categories/{category_id}/asin/{asin}/action")
+def category_asin_action(category_id: int, asin: str, payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    action = str(payload.get("action") or "").strip()
+    asin = asin.upper().strip()
+    if action not in {"ignore", "competitor_reference", "observe", "remove_sample"}:
+        raise HTTPException(status_code=400, detail="Invalid ASIN action")
+    rows = query("select * from category_related_asin where category_id=? and upper(asin)=?", (category_id, asin))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Related ASIN not found")
+    related = rows[0]
+    if action == "remove_sample":
+        with db() as conn:
+            conn.execute("delete from category_related_asin where category_id=? and upper(asin)=?", (category_id, asin))
+        recalculated = recalc_category_market_metrics(category_id)
+        return {"ok": True, "asin": asin, "removed": True, "recalculated": recalculated}
+    status_map = {
+        "ignore": "忽略",
+        "competitor_reference": "竞品参考",
+        "observe": "观察中",
+    }
+    updated = now()
+    with db() as conn:
+        conn.execute("update category_related_asin set relation_status=? where category_id=? and upper(asin)=?", (status_map[action], category_id, asin))
+    return {"ok": True, "asin": asin, "status": status_map[action]}
+
+
 @app.get("/api/product/{asin}")
 def product_detail(asin: str):
     asin = asin.upper().strip()
@@ -2538,6 +3811,7 @@ def product_detail(asin: str):
     return {
         "asin": asin,
         "library": library,
+        "categories": library.get("category_matches") or category_matches_for_product(library),
         "edit": (query("select * from product_edits where upper(asin)=?", (asin,)) or [{}])[0],
         "snapshots": query("select * from product_snapshots where upper(asin)=? order by imported_at desc limit 50", (asin,)),
         "manual": query("select * from manual_entries where upper(asin)=? order by created_at desc limit 50", (asin,)),
@@ -2558,25 +3832,57 @@ def save_product_edit(asin: str, entry: dict[str, Any]):
 
 @app.post("/api/amazon-url")
 def add_amazon_url(entry: dict[str, Any]):
-    url = (entry.get("url") or "").strip()
+    url = (entry.get("url") or entry.get("amazon_url") or "").strip()
     asin = (entry.get("asin") or extract_asin_from_url_or_text(url)).upper().strip()
     if not asin:
         raise HTTPException(status_code=400, detail="Cannot find ASIN in the URL. Please enter ASIN manually.")
-    if not url:
-        url = amazon_us_url(asin)
-    values: dict[str, Any] = {"amazon_url": url}
+    original_url = url or amazon_us_url(asin)
+    existing = (query("select * from product_edits where upper(asin)=?", (asin,)) or [{}])[0]
+    values: dict[str, Any] = {field: existing.get(field) for field in EDIT_FIELDS}
+    values["amazon_url"] = amazon_us_url(asin)
     fetched: dict[str, Any] = {}
     warning = ""
-    if url:
+    if "amazon.com" in original_url:
         try:
-            fetched = fetch_amazon_public_fields(url)
+            fetched = fetch_amazon_public_fields(original_url, asin)
             values.update(fetched)
         except HTTPException as exc:
             warning = str(exc.detail)
         except Exception as exc:
             warning = f"Amazon public page fetch failed: {exc}"
+    else:
+        warning = "Only Amazon US URLs are fetched automatically. Canonical ASIN URL saved without page parsing."
     saved = upsert_product_edit(asin, values)
     return {"ok": True, "asin": asin, "saved": saved, "fetched": fetched, "warning": warning}
+
+
+@app.post("/api/amazon-url/bulk")
+def update_all_amazon_urls():
+    rows = build_product_library()
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        asin = str(row.get("asin") or "").upper().strip()
+        if not asin or not ASIN_RE.fullmatch(asin):
+            continue
+        try:
+            result = add_amazon_url({"asin": asin, "url": row.get("amazon_url") or amazon_us_url(asin)})
+            results.append(
+                {
+                    "asin": asin,
+                    "updated": bool(result.get("fetched")),
+                    "fields": sorted((result.get("fetched") or {}).keys()),
+                    "warning": result.get("warning") or "",
+                }
+            )
+        except Exception as exc:
+            results.append({"asin": asin, "updated": False, "fields": [], "warning": str(exc)})
+    return {
+        "ok": True,
+        "total": len(results),
+        "updated": sum(1 for item in results if item.get("updated")),
+        "warnings": sum(1 for item in results if item.get("warning")),
+        "items": results,
+    }
 
 
 @app.delete("/api/asin/{asin}")
@@ -2586,7 +3892,7 @@ def delete_asin(asin: str):
         raise HTTPException(status_code=400, detail="ASIN涓嶈兘涓虹┖")
     deleted: dict[str, int] = {}
     with db() as conn:
-        for table in ["product_snapshots", "sales_history", "bsr_history", "keyword_history", "manual_entries", "text_entries", "core_data_entries", "product_edits", "score_history"]:
+        for table in ["product_snapshots", "sales_history", "bsr_history", "keyword_history", "manual_entries", "text_entries", "core_data_entries", "product_edits", "score_history", "candidate_asin"]:
             cur = conn.execute(f"delete from {table} where upper(asin)=?", (asin,))
             deleted[table] = cur.rowcount
         cur = conn.execute("delete from ocr_summary where upper(asins) like ?", (f"%{asin}%",))
@@ -2676,11 +3982,13 @@ def compare(asins: str):
     library = {str(x.get("asin", "")).upper(): x for x in build_product_library()}
     items = []
     for asin in asin_list:
+        library_row = library.get(asin) or {"asin": asin}
         items.append(
             {
                 "asin": asin,
                 "score": scores.get(asin),
-                "library": library.get(asin),
+                "library": library_row,
+                "categories": library_row.get("category_matches") or category_matches_for_product(library_row),
                 "sales": query(
                     "select period,max(units) as units,max(revenue) as revenue from sales_history where upper(asin)=? and granularity in ('monthly','screenshot_snapshot') group by period order by period",
                     (asin,),
@@ -2776,6 +4084,8 @@ def dashboard():
         "ocr": query("select count(*) as n from ocr_summary")[0]["n"],
         "keywords": query("select count(*) as n from keyword_history")[0]["n"],
         "score_versions": query("select count(distinct score_version) as n from score_history")[0]["n"],
+        "categories": query("select count(*) as n from category_market_library")[0]["n"],
+        "candidate_asins": query("select count(*) as n from candidate_asin")[0]["n"],
     }
     return {
         "counts": counts,
@@ -2788,6 +4098,7 @@ def dashboard():
         "core_data": query("select * from core_data_entries order by created_at desc limit 200"),
         "text_entries": query("select * from text_entries order by created_at desc limit 100"),
         "score_history": query("select * from score_history order by score_date desc, rank_no asc limit 100"),
+        "categories": category_list()["items"],
     }
 
 
