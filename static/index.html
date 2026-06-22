@@ -4,12 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>改装产品选品工作台</title>
-  <link rel="stylesheet" href="/static/style.css?v=20260611-asin-action-row-tight" />
+  <link rel="stylesheet" href="/static/style.css?v=20260617-universal-platform" />
 </head>
 <body>
+  <div id="sidebarHoverZone" class="sidebarHoverZone"></div>
   <aside class="sidebar">
+    <button id="btnToggleSidebar" class="sidebarToggle" type="button" title="隐藏侧边栏">‹</button>
     <div class="brand">改装选品</div>
     <button class="tab active" data-tab="overview">概览</button>
+    <button class="tab" data-tab="vehicles">车型库</button>
+    <button class="tab" data-tab="platforms">适配平台库</button>
     <button class="tab" data-tab="upload">数据导入</button>
     <button class="tab" data-tab="categories">品类机会池</button>
     <button class="tab" data-tab="manual">产品库/品牌库</button>
@@ -46,6 +50,97 @@
       <h2 class="sectionTitle">当前机会 Top 10</h2>
       <div id="topRanking"></div>
     </section>
+
+    <section id="tab-vehicles" class="panel hidden">
+      <div class="detailHeader">
+        <div>
+          <h2>车型库 Vehicle Library</h2>
+          <p class="hint">按车厂品牌和车型入口组织现有产品库数据；Amazon ASIN、品牌库和品类机会池会作为车型详情里的证据与机会来源。</p>
+        </div>
+      </div>
+      <div class="vehicleJumpBar">
+        <div>
+          <div class="subSectionTitle">当前车型</div>
+          <p id="vehicleLibrarySelection" class="hint compactHint">尚未选择车型</p>
+        </div>
+        <button id="btnOpenVehicleLibraryPicker" type="button">选择车型</button>
+      </div>
+      <div class="vehicleDetailPane">
+        <div id="vehicleDetailView" class="detailEmpty">选择一个车型后查看 ASIN、产品类型和品类机会。</div>
+      </div>
+      <h3>车型聚合总表</h3>
+      <div id="vehicleSummaryTable"></div>
+    </section>
+
+    <section id="tab-platforms" class="panel hidden">
+      <div class="detailHeader">
+        <div>
+          <h2>Platform Library / 适配平台库</h2>
+          <p class="hint">平台库用于收纳平台型改装对象。当前先记录发动机平台，后续可扩展到底盘、点火系统、排气系统、悬挂平台。</p>
+        </div>
+        <button id="btnOpenPlatformCreateModal" type="button">新增平台</button>
+      </div>
+      <div class="platformExplorer">
+        <div id="platformSummaryTable" class="platformMenuPane"></div>
+        <div id="platformDetailView" class="platformDetailPane"></div>
+      </div>
+    </section>
+
+    <div id="platformCreateModal" class="modalOverlay hidden">
+      <div class="modalPanel">
+        <div class="modalHeader">
+          <div>
+            <h3 id="platformModalTitle">新增平台</h3>
+            <p class="hint compactHint">先选择平台分类，再填写平台信息；如果关联车型未入库，可先用文本淡化记录。</p>
+          </div>
+          <button id="btnClosePlatformCreateModal" type="button" class="secondary">关闭</button>
+        </div>
+        <form id="platformCreateForm" class="gridForm platformForm">
+          <input type="hidden" name="id" />
+          <label><span>平台子分类</span><select name="platform_type">
+            <option selected>Engine Platform</option>
+            <option>Chassis Platform</option>
+            <option>Ignition System Platform</option>
+            <option>Exhaust System Platform</option>
+            <option>Suspension Platform</option>
+          </select></label>
+          <label class="wideField"><span>平台名称</span><input name="platform_name" placeholder="GM SBC/BBC HEI Ignition Platform" required /></label>
+          <label><span>厂商</span><input name="manufacturer" placeholder="GM / Honda" /></label>
+          <label><span>平台族 / 发动机族</span><input name="platform_family" placeholder="SBC / BBC / D-series / LS / Vortec" /></label>
+          <label><span>平台代号</span><input name="platform_codes" placeholder="350 / 454 / D15 / D16 / LM7" /></label>
+          <label><span>系统类型</span><input name="system_type" placeholder="HEI / Ignition / Truck" /></label>
+          <label><span>年份 Year Range</span><input name="year_range" placeholder="1974-1988" /></label>
+          <label class="wideField"><span>平台介绍</span><textarea name="platform_description" class="largeTextArea" placeholder="面向外部查看的简短平台说明，例如适用的发动机/点火系统范围、典型产品、适配边界。"></textarea></label>
+          <div class="wideField">
+            <div class="fitmentPickerSummary compactPlatformHeader">
+              <div>
+                <div class="subSectionTitle">&#x72ec;&#x7acb;&#x7ad9;&#x5730;&#x5740;</div>
+                <p class="hint compactHint">&#x8bb0;&#x5f55;&#x8fd9;&#x4e2a;&#x5e73;&#x53f0;&#x76f8;&#x5173;&#x4ea7;&#x54c1;&#x7684;&#x72ec;&#x7acb;&#x7ad9;&#x5730;&#x5740;&#xff0c;&#x9ed8;&#x8ba4;&#x4e00;&#x884c;&#xff0c;&#x9700;&#x8981;&#x65f6;&#x53ef;&#x7ee7;&#x7eed;&#x589e;&#x52a0;&#x3002;</p>
+              </div>
+              <button id="btnAddPlatformUrlRow" type="button" class="secondary">+ &#x72ec;&#x7acb;&#x7ad9;&#x5730;&#x5740;</button>
+            </div>
+            <div id="platformUrlRows" class="platformVehicleQuickRows"></div>
+          </div>
+          <div class="wideField">
+            <div class="fitmentPickerSummary compactPlatformHeader">
+              <div>
+                <div class="subSectionTitle">适配车型</div>
+                <p class="hint compactHint">按图片里的格式快速录入：年份 / 品牌 / 车型。保存时会自动匹配车型库，匹配不到则淡化为文本参考。</p>
+              </div>
+              <button id="btnAddPlatformVehicleRow" type="button" class="secondary">+ 适配车型</button>
+            </div>
+            <div class="platformEvidenceParser">
+              <label><span>Fitment Evidence 粘贴识别</span><textarea id="platformFitmentEvidenceText" placeholder="粘贴 AI 整理后的 Markdown 表格，例如：| 品牌 | 车型 | 年份 |"></textarea></label>
+              <button id="btnParsePlatformFitmentEvidence" type="button" class="secondary">识别到车型行</button>
+            </div>
+            <div id="platformVehicleQuickRows" class="platformVehicleQuickRows"></div>
+          </div>
+          <label class="wideField"><span>内部备注</span><textarea name="notes" placeholder="内部判断、后续验证点、数据来源备注"></textarea></label>
+          <button id="btnSavePlatform">保存平台</button>
+        </form>
+        <div id="platformCreateResult" class="hint compactHint"></div>
+      </div>
+    </div>
 
     <section id="tab-upload" class="panel hidden">
       <h2>上传文件与截图识别</h2>
@@ -176,48 +271,247 @@
       </div>
       <form id="productEditForm" class="gridForm detailForm">
         <input type="hidden" name="asin" />
-        <input name="custom_name" placeholder="自定义名称/内部名称" />
-        <input name="amazon_title" placeholder="Amazon 标题/识别标题" />
-        <input name="brand" placeholder="品牌" />
-        <input name="category_path" placeholder="类目路径" />
-        <input name="amazon_url" placeholder="Amazon 商品网址" />
-        <input name="image_url" placeholder="Amazon 首图 URL" />
-        <input name="first_available_date" placeholder="上架时间" />
-        <input name="price" placeholder="价格" />
-        <input name="monthly_sales" placeholder="月销量，可人工修正" />
-        <input name="monthly_revenue" placeholder="月销售额，可人工修正" />
-        <input name="small_bsr" placeholder="小类 BSR" />
-        <input name="large_bsr" placeholder="大类 BSR" />
-        <input name="rating_avg" placeholder="星级" />
-        <input name="review_count" placeholder="评论数" />
-        <input name="modification_lane" placeholder="改装赛道，如 Ignition / Cooling / Suspension" />
-        <input name="vehicle_fitment" placeholder="适配车型" />
-        <input name="fitment_years" placeholder="适配年份" />
-        <input name="fitment_models" placeholder="车型/发动机/底盘代号" />
-        <input name="replace_part_numbers" placeholder="替换原厂编号/OE 编号" />
-        <input name="material" placeholder="材质" />
-        <input name="connector_type" placeholder="连接器/接口类型" />
-        <textarea name="notes" placeholder="人工判断、供应链、风险、改装文化备注"></textarea>
+        <label><span>ASIN</span><input name="asin_display" disabled /></label>
+        <label><span>内部品类 / 自定义名称</span><input name="custom_name" placeholder="内部品类或自定义名称" /></label>
+        <label class="wideField"><span>商品标题</span><input name="amazon_title" placeholder="Amazon 标题/识别标题" /></label>
+        <label><span>品牌</span><input name="brand" placeholder="产品品牌" /></label>
+        <label><span>Amazon类目</span><input name="category_path" placeholder="Amazon 类目路径" /></label>
+        <label><span>Amazon链接</span><input name="amazon_url" placeholder="Amazon 商品网址" /></label>
+        <label><span>主图链接</span><input name="image_url" placeholder="Amazon 首图 URL" /></label>
+        <label><span>上架时间</span><input name="first_available_date" placeholder="上架时间" /></label>
+        <label><span>价格</span><input name="price" placeholder="价格" /></label>
+        <label><span>月销量</span><input name="monthly_sales" placeholder="月销量，可人工修正" /></label>
+        <label><span>月销售额</span><input name="monthly_revenue" placeholder="月销售额，可人工修正" /></label>
+        <label><span>小类BSR</span><input name="small_bsr" placeholder="小类 BSR" /></label>
+        <label><span>大类BSR</span><input name="large_bsr" placeholder="大类 BSR" /></label>
+        <label><span>评分</span><input name="rating_avg" placeholder="星级" /></label>
+        <label><span>评论数</span><input name="review_count" placeholder="评论数" /></label>
+        <label><span>产品品类</span><input name="modification_lane" placeholder="如 Ignition / Cooling / Suspension" /></label>
+        <label><span>适配车型摘要</span><input name="vehicle_fitment" placeholder="仅作摘要，结构化关系请在下方添加" /></label>
+        <label><span>适配年份摘要</span><input name="fitment_years" placeholder="仅作摘要，结构化关系请在下方添加" /></label>
+        <label><span>发动机/型号</span><input name="fitment_models" placeholder="如 D15 / D16" /></label>
+        <label><span>替换OE编号</span><input name="replace_part_numbers" placeholder="替换原厂编号/OE 编号" /></label>
+        <label><span>材质</span><input name="material" placeholder="材质" /></label>
+        <label><span>接口/连接器类型</span><input name="connector_type" placeholder="连接器/接口类型" /></label>
+        <label class="wideField"><span>人工判断备注</span><textarea name="notes" placeholder="人工判断、供应链、风险、改装文化备注"></textarea></label>
         <button>保存修正</button>
       </form>
       </div>
       <pre id="productEditResult"></pre>
-      <div class="detailGrid">
+      <section class="fitmentSection">
+        <div class="detailHeader compactHeader">
+          <div>
+            <h3>ASIN适配平台 / ASIN Platform Fitment</h3>
+            <p class="hint">外部只显示入口和已关联结果；平台型产品可选择/新建平台，常规通用件可直接加入通用适配。</p>
+          </div>
+        </div>
+        <div class="wideField fitmentPickerBlock">
+          <div class="fitmentPickerSummary">
+            <div>
+              <div class="subSectionTitle">关联已有平台</div>
+              <p id="selectedPlatformSummary" class="hint compactHint">尚未关联平台</p>
+            </div>
+            <div class="buttonRow">
+              <button id="btnAddUniversalPlatformFitment" type="button" class="secondary">加入通用适配</button>
+              <button id="btnOpenPlatformFitmentPicker" type="button" class="secondary">选择 / 新建平台</button>
+            </div>
+          </div>
+        </div>
+        <h3>当前 ASIN 已适配平台</h3>
+        <div id="platformFitmentTable"></div>
+      </section>
+      <div id="platformFitmentModal" class="modalOverlay hidden">
+        <div class="modalPanel vehiclePickerModal">
+          <div class="modalHeader">
+            <div>
+              <h3>选择 / 新建平台</h3>
+              <p class="hint compactHint">先选择已有平台；没有时切到新建平台，保存后直接关联当前 ASIN。</p>
+            </div>
+            <button id="btnClosePlatformFitmentPicker" type="button" class="secondary">关闭</button>
+          </div>
+          <form id="platformFitmentForm" class="gridForm fitmentForm">
+          <input type="hidden" name="asin" />
+          <div id="platformFitmentSelectPane" class="wideField">
+            <div class="fitmentPickerSummary">
+              <label><span>选择已有平台</span><select name="platform_id" id="asinPlatformSelect"></select></label>
+              <button id="btnShowCreatePlatformFitmentPane" type="button" class="secondary">新建平台</button>
+            </div>
+          </div>
+          <div id="platformFitmentCreatePane" class="wideField hidden">
+            <div class="modalHeader compactHeader">
+              <div>
+                <h3>新建平台</h3>
+                <p class="hint compactHint">只在弹窗内填写，不铺到 ASIN 页面外面。</p>
+              </div>
+              <button id="btnBackToPlatformFitmentSelectPane" type="button" class="secondary">返回选择平台</button>
+            </div>
+            <div class="gridForm modalVehicleForm">
+              <label><span>平台子分类</span><select name="platform_type">
+                <option selected>Engine Platform</option>
+                <option>Chassis Platform</option>
+                <option>Ignition System Platform</option>
+                <option>Exhaust System Platform</option>
+                <option>Suspension Platform</option>
+              </select></label>
+              <label class="wideField"><span>新建平台名称</span><input name="platform_name" placeholder="GM SBC/BBC HEI Ignition Platform" /></label>
+              <label><span>厂商</span><input name="manufacturer" placeholder="GM / Honda" /></label>
+              <label><span>平台族 / 发动机族</span><input name="platform_family" placeholder="SBC / BBC / D-series" /></label>
+              <label><span>平台代号</span><input name="platform_codes" placeholder="350 / 454 / D15 / D16" /></label>
+              <label><span>系统类型</span><input name="system_type" placeholder="HEI / Ignition" /></label>
+              <label><span>年份 Year Range</span><input name="year_range" placeholder="1974-1988" /></label>
+            </div>
+          </div>
+          <div class="wideField modalSubsection">
+            <h3>平台适配关系信息</h3>
+            <div class="gridForm modalVehicleForm">
+              <label><span>置信度</span><select name="fitment_confidence"><option>High</option><option selected>Medium</option><option>Low</option><option>Review</option></select></label>
+              <label><span>来源</span><select name="fitment_source"><option selected>Manual</option><option>Title</option><option>Amazon Detail</option><option>Q&A</option><option>eBay</option><option>Official Site</option></select></label>
+              <label><span>状态</span><select name="verified_status"><option>Unverified</option><option selected>Checked</option><option>Needs Review</option><option>Rejected</option></select></label>
+              <label class="wideField"><span>适配备注</span><textarea name="fitment_note" placeholder="平台件，不逐条展开具体车型"></textarea></label>
+            </div>
+          </div>
+          <div class="wideField modalActions">
+            <button>保存平台关联</button>
+          </div>
+          </form>
+        </div>
+      </div>
+      <div id="vehiclePickerModal" class="modalOverlay hidden">
+        <div class="modalPanel vehiclePickerModal">
+          <div class="modalHeader">
+            <div>
+              <h3>选择 / 新建车型</h3>
+              <p class="hint compactHint">勾选已有车型，或填写一个新车型；在弹窗内直接保存到当前 ASIN。</p>
+            </div>
+            <button id="btnCloseVehiclePicker" type="button" class="secondary">关闭</button>
+          </div>
+          <form id="fitmentForm" class="gridForm fitmentForm">
+          <input type="hidden" name="asin" />
+          <input name="brand" type="hidden" />
+          <input name="model" type="hidden" />
+          <input name="generation" type="hidden" />
+          <input name="chassis_code" type="hidden" />
+          <input name="year_range" type="hidden" />
+          <input name="engine_code" type="hidden" />
+          <input name="image_url" type="hidden" />
+          <div id="fitmentSelectPane">
+            <div class="fitmentCascade">
+              <label><span>车型分类</span><select id="fitmentCategorySelect"></select></label>
+              <label><span>车厂品牌</span><select id="fitmentMakeSelect"></select></label>
+              <label><span>车型</span><select id="fitmentModelSelect"></select></label>
+            </div>
+            <div class="fitmentPickerSummary">
+              <p id="fitmentCascadeSummary" class="hint compactHint">请选择车型</p>
+              <button id="btnShowCreateVehiclePane" type="button" class="secondary">新建车型</button>
+            </div>
+          </div>
+          <div id="fitmentCreatePane" class="hidden">
+            <div class="modalSubsection">
+              <div class="modalHeader compactHeader">
+                <div>
+                  <h3>新建车型</h3>
+                  <p class="hint compactHint">填写后会创建到车型库，并关联当前 ASIN。</p>
+                </div>
+                <button id="btnBackToVehicleSelectPane" type="button" class="secondary">返回选择车型</button>
+              </div>
+            <div class="gridForm modalVehicleForm">
+              <label><span>品牌 Brand</span><input id="modalVehicleBrand" list="fitmentBrandOptions" placeholder="Honda" /></label>
+              <label><span>车型 Model</span><input id="modalVehicleModel" list="fitmentModelOptions" placeholder="Civic" /></label>
+              <label><span>代际 Generation</span><input id="modalVehicleGeneration" list="fitmentGenerationOptions" placeholder="EG / EK / EJ" /></label>
+              <label><span>底盘 Chassis</span><input id="modalVehicleChassis" placeholder="EG / EK / EJ" /></label>
+              <label><span>年份 Year Range</span><input id="modalVehicleYearRange" placeholder="1992-2000" /></label>
+              <label><span>发动机 Engine Code</span><input id="modalVehicleEngine" placeholder="D15 / D16" /></label>
+              <label class="wideField"><span>车型参考图 URL</span><input id="modalVehicleImageUrl" placeholder="https://..." /></label>
+            </div>
+            </div>
+          </div>
+          <div class="modalSubsection">
+            <h3>适配关系信息</h3>
+            <div class="gridForm modalVehicleForm">
+              <label><span>Trim</span><input form="fitmentForm" name="trim" placeholder="EX / LX / Si" /></label>
+              <label><span>置信度</span><select form="fitmentForm" name="fitment_confidence"><option>High</option><option selected>Medium</option><option>Low</option><option>Review</option></select></label>
+              <label><span>来源</span><select form="fitmentForm" name="fitment_source"><option>Manual</option><option selected>Title</option><option>Amazon Detail</option><option>Q&A</option><option>eBay</option><option>Official Site</option></select></label>
+              <label><span>状态</span><select form="fitmentForm" name="verified_status"><option>Unverified</option><option selected>Checked</option><option>Needs Review</option><option>Rejected</option></select></label>
+              <label class="wideField"><span>备注 Fitment Note</span><textarea form="fitmentForm" name="fitment_note" placeholder="D15/D16 engine, 1992-2000"></textarea></label>
+            </div>
+          </div>
+          <div class="modalActions">
+            <button id="btnSaveVehicleFitment" type="submit" form="fitmentForm">保存车型关联</button>
+          </div>
+          </form>
+        </div>
+      </div>
+      <div id="vehicleEditModal" class="modalOverlay hidden">
+        <div class="modalPanel">
+          <div class="modalHeader">
+            <div>
+              <h3>编辑车型</h3>
+              <p class="hint compactHint">修改后会同步更新车型库和已关联 ASIN 的车型字段。</p>
+            </div>
+            <button id="btnCloseVehicleEdit" type="button" class="secondary">关闭</button>
+          </div>
+          <form id="vehicleEditForm" class="gridForm modalVehicleForm">
+            <input type="hidden" name="id" />
+            <label><span>品牌 Brand</span><input name="brand" required /></label>
+            <label><span>车型 Model</span><input name="model" required /></label>
+            <label><span>代际 Generation</span><input name="generation" /></label>
+            <label><span>底盘 Chassis</span><input name="chassis_code" /></label>
+            <label><span>年份 Year Range</span><input name="year_range" placeholder="1992-2000" /></label>
+            <label><span>发动机 Engine Code</span><input name="engine_code" /></label>
+            <label><span>车型分类</span><input name="vehicle_type" placeholder="皮卡 / 性能车 / 日系" /></label>
+            <label class="wideField"><span>车型参考图 URL</span><input name="image_url" placeholder="https://..." /></label>
+            <label class="wideField"><span>备注</span><textarea name="notes"></textarea></label>
+            <button>保存车型</button>
+          </form>
+        </div>
+      </div>
+      <div id="vehicleLibraryPickerModal" class="modalOverlay hidden">
+        <div class="modalPanel vehicleBrowserModal">
+          <div class="modalHeader">
+            <div>
+              <h3>选择车型</h3>
+              <p class="hint compactHint">按分类、车厂品牌、车型纵列浏览；后续可继续扩展皮卡、性能车、日系等分类。</p>
+            </div>
+            <button id="btnCloseVehicleLibraryPicker" type="button" class="secondary">关闭</button>
+          </div>
+          <div class="toolbar">
+            <input id="vehicleLibraryPickerSearch" placeholder="搜索品牌 / 车型 / 分类 / 年份 / 发动机" />
+          </div>
+          <div id="vehicleLibraryPickerColumns" class="vehicleColumnBrowser"></div>
+        </div>
+      </div>
+      <div class="detailGrid detailEvidenceGrid">
         <div><h3>基础信息来源</h3><div id="detailSnapshots"></div></div>
+        <div><h3>证据记录</h3><div id="detailCoreData"></div></div>
         <div><h3>利润模型</h3><div id="detailProfit"></div></div>
+      </div>
+      <section class="detailTrendSection">
+        <h3>销量历史 / 波动</h3>
+        <div id="detailSales"></div>
+        <h3>BSR 历史 / 波动</h3>
+        <div id="detailBsr"></div>
+      </section>
+      <div class="detailGrid detailForecastGrid">
         <div><h3>未来12个月预测</h3><div id="detailForecastSummary"></div></div>
         <div><h3>GMV / 利润预测图</h3><div id="detailForecastChart"></div></div>
         <div><h3>改装补充/人工判断</h3><div id="detailManual"></div></div>
         <div><h3>关联品类</h3><div id="detailCategories"></div></div>
-        <div><h3>粘贴文本解析</h3><div id="detailTextEntries"></div></div>
-        <div><h3>证据记录</h3><div id="detailCoreData"></div></div>
       </div>
-      <h3>销量历史</h3>
-      <div id="detailSales"></div>
-      <h3>BSR 历史</h3>
-      <div id="detailBsr"></div>
-      <h3>最近粘贴文本解析</h3>
-      <div id="textEntryTable"></div>
+      <div id="historyDetailModal" class="modalOverlay hidden">
+        <div class="modalPanel historyModalPanel">
+          <div class="modalHeader">
+            <div>
+              <h3 id="historyDetailModalTitle">历史明细</h3>
+              <p id="historyDetailModalHint" class="hint compactHint"></p>
+            </div>
+            <button id="btnCloseHistoryDetailModal" type="button" class="secondary">关闭</button>
+          </div>
+          <div id="historyDetailModalBody"></div>
+        </div>
+      </div>
+      <div class="iosDangerZone">
+        <button id="btnDeleteCurrentAsin" type="button">删除此 ASIN</button>
+      </div>
     </section>
 
     <section id="tab-ranking" class="panel hidden">
@@ -294,6 +588,6 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=20260611-asin-action-row-tight"></script>
+  <script src="/static/app.js?v=20260622-revenue-axis-labels"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const state = {
+﻿const state = {
   ranking: [],
   product_library: [],
   files: [],
@@ -8,22 +8,39 @@ const state = {
   score_history: [],
   score_weights: {},
   categories: [],
+  vehicle_library: [],
+  vehicles: [],
+  platform_library: [],
+  platforms: [],
   current_category: null,
+  current_product_detail: null,
+  detail_return_target: null,
 };
+let selectedVehicleMake = "";
+let selectedVehicleKey = "";
+let selectedPlatformKey = "";
+let pendingFitmentVehicleIds = new Set();
+let vehicleBrowserCategory = "全部";
+let vehicleBrowserMake = "";
+let fitmentBrowserCategory = "全部";
+let fitmentBrowserMake = "";
+let fitmentCascadeVehicleId = "";
+let platformVehicleQuickRows = [{ year_range: "", brand: "Chevrolet", model: "" }];
+let platformUrlRows = [{ url: "", label: "", notes: "" }];
 
 const colors = ["#2563eb", "#f97316", "#16a34a", "#9333ea", "#dc2626", "#0891b2", "#ca8a04", "#be123c"];
 const categoryImageRefreshes = new Set();
 const scoreWeightLabels = {
-  demand: "销量",
-  revenue: "销售额",
+  demand: "\u9500\u91cf",
+  revenue: "\u9500\u552e\u989d",
   bsr: "BSR",
-  profit: "利润",
-  review_barrier: "评论壁垒",
-  seller_competition: "竞品卖家数",
-  fitment: "适配车型",
-  lane: "改装赛道",
-  keyword: "关键词趋势",
-  manual: "人工判断",
+  profit: "\u5229\u6da6",
+  review_barrier: "\u8bc4\u8bba\u58c1\u5792",
+  seller_competition: "\u7ade\u54c1\u5356\u5bb6\u6570",
+  fitment: "\u9002\u914d\u8f66\u578b",
+  lane: "\u6539\u88c5\u8d5b\u9053",
+  keyword: "\u5173\u952e\u8bcd\u8d8b\u52bf",
+  manual: "\u4eba\u5de5\u5224\u65ad",
 };
 
 async function api(url, options = {}) {
@@ -102,8 +119,8 @@ function imageThumb(url, alt = "") {
 
 function sampleQualityBadge(row) {
   const status = row.sample_quality_status || "";
-  const cls = status === "疑似错类" ? "bad" : status === "需人工复核" ? "warn" : "ok";
-  return `<span class="sampleBadge ${cls}" title="${esc(row.sample_quality_reason || "")}">${esc(status || "未判断")}</span>`;
+  const cls = status === "\u7591\u4f3c\u9519\u7c7b" ? "bad" : status === "\u9700\u4eba\u5de5\u590d\u6838" ? "warn" : "ok";
+  return `<span class="sampleBadge ${cls}" title="${esc(row.sample_quality_reason || "")}">${esc(status || "\u672a\u5224\u65ad")}</span>`;
 }
 
 function evidenceSourceName(type) {
@@ -111,7 +128,7 @@ function evidenceSourceName(type) {
     competitor_lookup: "竞品分析",
     asin_detail: "ASIN详情",
     keepa_info: "Keepa历史",
-    traffic_keyword: "流量词反查",
+    traffic_keyword: "\u6d41\u91cf\u8bcd\u53cd\u67e5",
   }[type] || type;
 }
 
@@ -176,7 +193,7 @@ function barChart(rows, labelKey, valueKey, options = {}) {
 function groupSum(rows, keyFn, valueFn) {
   const map = new Map();
   (rows || []).forEach((row) => {
-    const key = keyFn(row) || "未分类";
+    const key = keyFn(row) || "\u672a\u5206\u7c7b";
     const value = Number(valueFn(row) || 0);
     const item = map.get(key) || { name: key, value: 0, count: 0 };
     item.value += Number.isFinite(value) ? value : 0;
@@ -234,15 +251,15 @@ function compactPieChart(rows, options = {}) {
 }
 
 function normalizeLane(row) {
-  return row.modification_lane || row.category_summary || row.category_path || "未归类";
+  return row.modification_lane || row.category_summary || row.category_path || "\u672a\u5f52\u7c7b";
 }
 
 function opportunityScoreBucket(row) {
   const score = Number(row.opportunity_score || 0);
-  if (score >= 80) return "80+ 高优先级";
-  if (score >= 60) return "60-79 可深挖";
-  if (score >= 45) return "45-59 观察";
-  return "45以下 暂缓";
+  if (score >= 80) return "80+ High";
+  if (score >= 60) return "60-79 Review";
+  if (score >= 45) return "45-59 Watch";
+  return "Below 45";
 }
 
 function averageRevenuePerSample(row) {
@@ -260,8 +277,8 @@ function renderOverviewDashboard() {
   const normalizedOpportunityRevenue = groupSum(categories, (row) => row.category_name || row.category_name_en, averageRevenuePerSample);
   const productRevenueByAmazonCategory = groupSum(products, (row) => row.category_path, (row) => row.monthly_revenue);
   const productRevenueByLane = groupSum(products, normalizeLane, (row) => row.monthly_revenue);
-  const actionRows = groupSum(categories, (row) => row.status || "未评审", () => 1);
-  const brandRows = groupSum(products, (row) => row.brand || "未识别品牌", (row) => row.monthly_revenue).slice(0, 8);
+  const actionRows = groupSum(categories, (row) => row.status || "Unknown", () => 1);
+  const brandRows = groupSum(products, (row) => row.brand || "Unknown", (row) => row.monthly_revenue).slice(0, 8);
   const reportScopeRows = categories.map((row) => ({
     category_name: row.category_name || row.category_name_en,
     analysis_period: row.analysis_period,
@@ -285,20 +302,20 @@ function renderOverviewDashboard() {
 
   host.innerHTML = `
     <div class="dashboardGrid">
-      ${chartCard("机会池样本平均GMV", compactPieChart(normalizedOpportunityRevenue, { unit: "平均GMV", limit: 6, money: true }))}
-      ${chartCard("Amazon 类目 GMV 占比", compactPieChart(productRevenueByAmazonCategory, { unit: "GMV", limit: 6, money: true }))}
-      ${chartCard("改装赛道 GMV 占比", compactPieChart(productRevenueByLane, { unit: "GMV", limit: 6, money: true }))}
-      ${chartCard("评审状态分布", compactPieChart(actionRows, { unit: "品类数", limit: 6 }))}
-      ${chartCard("品牌贡献 Top", compactPieChart(brandRows, { unit: "GMV", limit: 8, money: true }))}
-      ${chartCard("报告口径提示", table(reportScopeRows, [
-        { key: "category_name", label: "报告" },
+      ${chartCard("Opportunity GMV", compactPieChart(normalizedOpportunityRevenue, { unit: "GMV", limit: 6, money: true }))}
+      ${chartCard("Amazon Category GMV", compactPieChart(productRevenueByAmazonCategory, { unit: "GMV", limit: 6, money: true }))}
+      ${chartCard("Modification Lane GMV", compactPieChart(productRevenueByLane, { unit: "GMV", limit: 6, money: true }))}
+      ${chartCard("Status Distribution", compactPieChart(actionRows, { unit: "Count", limit: 6 }))}
+      ${chartCard("Brand GMV Top", compactPieChart(brandRows, { unit: "GMV", limit: 8, money: true }))}
+      ${chartCard("Report Scope", table(reportScopeRows, [
+        { key: "category_name", label: "品类名称" },
         { key: "analysis_period", label: "周期" },
-        { key: "product_count", label: "样本数" },
+        { key: "product_count", label: "product_count" },
         { key: "related_asin_count", label: "ASIN" },
         { key: "avg_revenue_sample", label: "样本平均GMV", render: (r) => `$${esc(fmt(Math.round(Number(r.avg_revenue_sample || 0))))}` },
-        { key: "opportunity_score", label: "机会分" },
+        { key: "opportunity_score", label: "opportunity_score" },
       ]))}
-      ${chartCard("产品库 GMV Top ASIN", table(topAsins, [
+      ${chartCard("Product GMV Top ASIN", table(topAsins, [
         { key: "asin", label: "ASIN" },
         { key: "title", label: "标题", render: (r) => clippedText(r.title, 44) },
         { key: "brand", label: "品牌" },
@@ -317,6 +334,62 @@ function showTab(name) {
   document.getElementById(`tab-${name}`).classList.remove("hidden");
 }
 
+function setReturnTargetFromProduct() {
+  const asin = String(state.current_product_detail?.asin || "").trim().toUpperCase();
+  state.detail_return_target = asin ? { tab: "productDetail", asin, label: `\u8fd4\u56de ASIN ${asin}` } : null;
+}
+
+async function returnToDetailTarget() {
+  const target = state.detail_return_target;
+  if (!target) return;
+  if (target.tab === "productDetail" && target.asin) {
+    await openProductDetail(target.asin);
+  } else {
+    showTab(target.tab || "manual");
+  }
+}
+
+function returnButtonHtml() {
+  const target = state.detail_return_target;
+  return target ? `<button type="button" class="secondary detailBackBtn" data-action="return-to-source">${esc(target.label || "\u8fd4\u56de")}</button>` : "";
+}
+
+function wireReturnButtons() {
+  document.querySelectorAll('[data-action="return-to-source"]').forEach((btn) => {
+    btn.addEventListener("click", () => returnToDetailTarget());
+  });
+}
+
+function openVehicleLibraryFromProduct(vehicleId) {
+  const id = String(vehicleId || "");
+  const row = buildVehicleLibraryRows().find((vehicle) => String(vehicle.vehicle_id || vehicle.id || "") === id);
+  if (!row) return alert("\u6ca1\u6709\u627e\u5230\u8fd9\u4e2a\u8f66\u578b\uff0c\u8bf7\u5148\u786e\u8ba4\u5df2\u5165\u5e93\u3002");
+  setReturnTargetFromProduct();
+  selectedVehicleMake = row.make || "";
+  selectedVehicleKey = row.key || "";
+  showTab("vehicles");
+  renderVehicleLibrary();
+  document.getElementById("vehicleDetailView")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function openPlatformLibraryFromProduct(platformId) {
+  const id = String(platformId || "");
+  const row = (state.platform_library || []).find((platform) => String(platform.platform_id || platform.id || "") === id);
+  if (!row) return alert("\u6ca1\u6709\u627e\u5230\u8fd9\u4e2a\u5e73\u53f0\uff0c\u8bf7\u5148\u786e\u8ba4\u5df2\u5165\u5e93\u3002");
+  setReturnTargetFromProduct();
+  selectedPlatformKey = `platform_${id}`;
+  showTab("platforms");
+  renderPlatformLibrary();
+  document.getElementById("platformDetailView")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function linkButton(label, action, attrs = {}) {
+  const attrText = Object.entries(attrs)
+    .map(([key, value]) => ` ${key}="${esc(value)}"`)
+    .join("");
+  return `<button type="button" class="textLinkBtn" data-action="${esc(action)}"${attrText}>${esc(label)}</button>`;
+}
+
 async function loadDashboard() {
   const health = await api("/api/health");
   document.getElementById("status").textContent = `本地数据库：${health.db_path}`;
@@ -333,8 +406,765 @@ async function loadDashboard() {
   renderAll();
 }
 
+const vehicleMakeAliases = [
+  ["Toyota", /\b(toyota|tacoma|tundra|4runner|camry|corolla|supra|rav4)\b/i],
+  ["Honda", /\b(honda|civic|accord|cr-v|crv|pilot|ridgeline|fk8|fl5)\b/i],
+  ["Ford", /\b(ford|f-?150|f-?250|f-?350|mustang|bronco|ranger|super duty)\b/i],
+  ["Chevrolet", /\b(chevrolet|chevy|silverado|camaro|corvette|tahoe|suburban)\b/i],
+  ["GMC", /\b(gmc|sierra|yukon|denali|canyon)\b/i],
+  ["BMW", /\b(bmw|m2|m3|m4|g80|g82|g87|f80|f82)\b/i],
+  ["Jeep", /\b(jeep|wrangler|gladiator|cherokee|grand cherokee|jk|jl|jt)\b/i],
+  ["Dodge", /\b(dodge|ram|charger|challenger|durango|cummins)\b/i],
+  ["Nissan", /\b(nissan|frontier|titan|370z|350z|z\b|sentra)\b/i],
+  ["Subaru", /\b(subaru|wrx|sti|brz|forester|outback)\b/i],
+];
+
+const vehicleModelAliases = [
+  "Tacoma", "Tundra", "4Runner", "Civic", "Accord", "Mustang", "Bronco", "Ranger",
+  "F-150", "F-250", "F-350", "Silverado", "Sierra", "Tahoe", "Yukon", "Camaro",
+  "Corvette", "Wrangler", "Gladiator", "Charger", "Challenger", "Ram", "M2", "M3", "M4",
+  "Frontier", "Titan", "WRX", "BRZ",
+];
+
+function vehicleText(row) {
+  return [
+    row.vehicle_fitment,
+    row.fitment_models,
+    row.fitment_years,
+    row.amazon_title,
+    row.custom_name,
+    row.modification_lane,
+    row.category_path,
+  ].filter(Boolean).join(" ");
+}
+
+function detectVehicleMake(row) {
+  const text = vehicleText(row);
+  const found = vehicleMakeAliases.find(([, re]) => re.test(text));
+  return found ? found[0] : "Unknown Make";
+}
+
+function detectVehicleModel(row) {
+  const text = vehicleText(row);
+  const found = vehicleModelAliases.find((name) => new RegExp(`\\b${name.replace("-", "-?")}\\b`, "i").test(text));
+  if (found) return found;
+  return row.vehicle_fitment || row.fitment_models || row.fitment_years || "Unknown";
+}
+
+function vehicleTags(row) {
+  const text = vehicleText(row).toLowerCase();
+  const tags = new Set();
+  if (/truck|pickup|f-?150|silverado|sierra|tacoma|tundra|ram|frontier|titan/.test(text)) tags.add("皮卡");
+  if (/mustang|camaro|corvette|charger|challenger|m2|m3|m4|wrx|brz|civic|supra/.test(text)) tags.add("性能车");
+  if (/toyota|honda|nissan|subaru|civic|tacoma|wrx|brz|jdm/.test(text)) tags.add("日系");
+  if (/off-?road|overland|wrangler|gladiator|4runner|bronco|lift|rack|skid/.test(text)) tags.add("越野/Overland");
+  if (/diesel|cummins|powerstroke|duramax/.test(text)) tags.add("柴油");
+  return [...tags];
+}
+
+function productByAsin() {
+  const map = new Map();
+  (state.product_library || []).forEach((row) => {
+    const asin = String(row.asin || "").toUpperCase();
+    if (asin) map.set(asin, row);
+  });
+  return map;
+}
+
+function buildStructuredVehicleRows() {
+  const rows = state.vehicle_library || [];
+  if (!rows.length) return [];
+  const products = productByAsin();
+  return rows.map((vehicle) => {
+    const asins = String(vehicle.related_asins || "")
+      .split("|")
+      .map((x) => x.trim().toUpperCase())
+      .filter(Boolean);
+    const productRows = asins.map((asin) => products.get(asin) || { asin }).filter(Boolean);
+    const categoryNames = String(vehicle.related_categories || "")
+      .split("|")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const productTypes = new Set(categoryNames);
+    const lanes = new Set();
+    productRows.forEach((row) => {
+      if (row.category_path) productTypes.add(row.category_path);
+      if (row.modification_lane) lanes.add(row.modification_lane);
+    });
+    const modelLabel = vehicle.vehicle_label || [vehicle.model, vehicle.generation, vehicle.chassis_code, fitmentYearRange(vehicle), vehicle.engine_code]
+      .filter(Boolean)
+      .join(" ");
+    return {
+      key: `fitment_${vehicle.vehicle_id || modelLabel || vehicle.model}`,
+      vehicle_id: vehicle.vehicle_id,
+      make: vehicle.brand || "Unknown",
+      model: modelLabel || vehicle.model || "Unknown",
+      asin_count: Number(vehicle.asin_count || asins.length || 0),
+      monthly_sales: Number(vehicle.monthly_sales || 0),
+      monthly_revenue: Number(vehicle.monthly_revenue || 0),
+      avg_score: "",
+      product_types: productTypes,
+      lanes,
+      image_url: vehicle.image_url || "",
+      raw_vehicle: vehicle,
+      tags: new Set(vehicle.vehicle_type ? [vehicle.vehicle_type] : ["Structured Vehicle"]),
+      rows: productRows,
+      product_type_count: productTypes.size,
+      top_product_types: [...productTypes].join(" | "),
+      lanes_text: [...lanes].slice(0, 4).join(" | "),
+      tags_text: vehicle.vehicle_type || "Unknown",
+    };
+  }).sort((a, b) => Number(b.monthly_revenue || 0) - Number(a.monthly_revenue || 0));
+}
+
+function buildVehicleLibraryRows() {
+  const structuredRows = buildStructuredVehicleRows();
+  if (structuredRows.length) return structuredRows;
+  const grouped = new Map();
+  (state.product_library || []).forEach((row) => {
+    const make = detectVehicleMake(row);
+    const model = detectVehicleModel(row);
+    const key = `${make}__${model}`;
+    const item = grouped.get(key) || {
+      key,
+      vehicle_id: "",
+      make,
+      model,
+      asin_count: 0,
+      monthly_sales: 0,
+      monthly_revenue: 0,
+      score_sum: 0,
+      score_count: 0,
+      product_types: new Set(),
+      lanes: new Set(),
+      tags: new Set(),
+      rows: [],
+    };
+    item.asin_count += 1;
+    item.monthly_sales += Number(row.monthly_sales || 0);
+    item.monthly_revenue += Number(row.monthly_revenue || 0);
+    if (Number.isFinite(Number(row.opportunity_score))) {
+      item.score_sum += Number(row.opportunity_score);
+      item.score_count += 1;
+    }
+    if (row.category_path) item.product_types.add(row.category_path);
+    if (row.modification_lane) item.lanes.add(row.modification_lane);
+    vehicleTags(row).forEach((tag) => item.tags.add(tag));
+    item.rows.push(row);
+    grouped.set(key, item);
+  });
+  return [...grouped.values()].map((item) => ({
+    ...item,
+    avg_score: item.score_count ? item.score_sum / item.score_count : "",
+    product_type_count: item.product_types.size,
+    top_product_types: [...item.product_types].join(" | "),
+    lanes_text: [...item.lanes].slice(0, 4).join(" | "),
+    tags_text: [...item.tags].join(" / "),
+  })).sort((a, b) => Number(b.monthly_revenue || 0) - Number(a.monthly_revenue || 0));
+}
+
+function matchingVehicleCategories(vehicle) {
+  const needles = [
+    vehicle.model,
+    ...vehicle.product_types,
+    ...vehicle.lanes,
+  ].map((x) => String(x || "").toLowerCase()).filter(Boolean);
+  return (state.categories || []).filter((cat) => {
+    const haystack = [cat.category_name, cat.category_name_en, cat.search_keyword, cat.notes]
+      .map((x) => String(x || "").toLowerCase()).join(" ");
+    return needles.some((needle) => needle.length >= 4 && haystack.includes(needle));
+  }).slice(0, 20);
+}
+
+function vehicleImageThumb(url) {
+  const src = String(url || "").trim();
+  if (!src) return "";
+  return `<img class="vehicleThumb" src="${esc(src)}" alt="车型参考图" loading="lazy" />`;
+}
+
+function productThumb(url) {
+  const src = String(url || "").trim();
+  if (!src) return "";
+  return `<img class="vehicleThumb productThumb" src="${esc(src)}" alt="产品图" loading="lazy" />`;
+}
+
+function productTypeChips(value) {
+  const items = String(value || "")
+    .split("|")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (!items.length) return "";
+  return `<div class="typeChipList">${items.map((item) => `<button type="button" class="typeChip" data-action="product-category-filter" data-category="${esc(item)}">${esc(item)}</button>`).join("")}</div>`;
+}
+
+function vehicleCategoryLabel(vehicle) {
+  return vehicle.vehicle_type || vehicle.tags_text || "Unknown";
+}
+
+function vehicleSearchText(vehicle) {
+  return [
+    vehicle.make,
+    vehicle.brand,
+    vehicle.model,
+    vehicle.generation,
+    vehicle.chassis_code,
+    vehicleCategoryLabel(vehicle),
+    fitmentYearRange(vehicle),
+    vehicle.engine_code,
+    vehicle.vehicle_label,
+    vehicle.label,
+  ].join(" ").toLowerCase();
+}
+
+function renderVehicleColumnBrowser(host, vehicles, options = {}) {
+  if (!host) return;
+  const {
+    mode = "library",
+    category = "全部",
+    make = "",
+    search = "",
+    linkedIds = new Set(),
+    selectedIds = new Set(),
+  } = options;
+  const q = String(search || "").trim().toLowerCase();
+  const filtered = vehicles.filter((vehicle) => !q || vehicleSearchText(vehicle).includes(q));
+  const categories = ["全部", ...[...new Set(filtered.map(vehicleCategoryLabel).filter(Boolean))].sort()];
+  const activeCategory = categories.includes(category) ? category : "全部";
+  const categoryRows = activeCategory === "全部" ? filtered : filtered.filter((vehicle) => vehicleCategoryLabel(vehicle) === activeCategory);
+  const makes = [...new Set(categoryRows.map((vehicle) => vehicle.make || vehicle.brand || "Unknown Make"))].sort();
+  const activeMake = make && makes.includes(make) ? make : (makes[0] || "");
+  const modelRows = categoryRows.filter((vehicle) => (vehicle.make || vehicle.brand || "Unknown Make") === activeMake);
+  const categoryButtons = categories.map((item) => `<button type="button" class="vehicleColumnItem${item === activeCategory ? " active" : ""}" data-browser-mode="${esc(mode)}" data-browser-category="${esc(item)}">
+    <strong>${esc(item)}</strong><span>${filtered.filter((vehicle) => item === "全部" || vehicleCategoryLabel(vehicle) === item).length} 车型</span>
+  </button>`).join("");
+  const makeButtons = makes.map((item) => `<button type="button" class="vehicleColumnItem${item === activeMake ? " active" : ""}" data-browser-mode="${esc(mode)}" data-browser-make="${esc(item)}">
+    <strong>${esc(item)}</strong><span>${categoryRows.filter((vehicle) => (vehicle.make || vehicle.brand || "Unknown Make") === item).length} models</span>
+  </button>`).join("");
+  const modelButtons = modelRows.map((vehicle) => {
+    const id = String(mode === "library" ? (vehicle.key || vehicle.vehicle_id || vehicle.id || "") : (vehicle.vehicle_id || vehicle.id || vehicle.key || ""));
+    const label = vehicle.model || vehicle.vehicle_label || vehicle.label || "Unknown";
+    if (mode === "fitment") {
+      const disabled = linkedIds.has(id);
+      return `<div class="vehicleColumnItem vehicleModelPick${selectedIds.has(id) ? " active" : ""}${disabled ? " disabled" : ""}">
+        <label><input type="checkbox" class="fitmentVehicleCheck" value="${esc(id)}" ${selectedIds.has(id) ? "checked" : ""} ${disabled ? "disabled" : ""} />
+          <span><strong>${esc(label)}</strong><em>${esc([vehicle.generation, vehicle.chassis_code, fitmentYearRange(vehicle), vehicle.engine_code].filter(Boolean).join(" 路 "))}</em></span>
+        </label>
+        ${disabled ? '<span class="linkedBadge">已关联</span>' : ""}
+        ${vehicle.id || vehicle.vehicle_id ? `<button type="button" class="textBtn" data-action="edit-vehicle" data-vehicle-id="${esc(vehicle.id || vehicle.vehicle_id)}">编辑</button>` : ""}
+      </div>`;
+    }
+    return `<button type="button" class="vehicleColumnItem${id === selectedVehicleKey ? " active" : ""}" data-browser-mode="library" data-browser-vehicle-key="${esc(id)}">
+      ${vehicleImageThumb(vehicle.image_url)}
+      <strong>${esc(label)}</strong>
+      <span>${esc([vehicle.generation, vehicle.chassis_code, fitmentYearRange(vehicle), vehicle.engine_code].filter(Boolean).join(" 路 "))}</span>
+    </button>`;
+  }).join("");
+  host.innerHTML = `
+    <div class="vehicleColumn">
+      <div class="paneTitle">分类</div>
+      <div class="stackList">${categoryButtons || '<div class="empty">暂无分类</div>'}</div>
+    </div>
+    <div class="vehicleColumn">
+      <div class="paneTitle">车厂品牌</div>
+      <div class="stackList">${makeButtons || '<div class="empty">暂无品牌</div>'}</div>
+    </div>
+    <div class="vehicleColumn wide">
+      <div class="paneTitle">车型</div>
+      <div class="stackList">${modelButtons || '<div class="empty">暂无车型</div>'}</div>
+    </div>
+  `;
+}
+
+function renderVehicleDetail(vehicle) {
+  const host = document.getElementById("vehicleDetailView");
+  if (!host) return;
+  if (!vehicle) {
+    host.innerHTML = '<div class="detailEmpty">选择一个车型后查看 ASIN、产品类型和品类机会。</div>';
+    return;
+  }
+  const topRows = [...(vehicle.rows || [])].sort((a, b) => Number(b.monthly_revenue || 0) - Number(a.monthly_revenue || 0));
+  const categories = matchingVehicleCategories(vehicle);
+  const relatedPlatforms = (state.platform_library || []).filter((platform) =>
+    (platform.linked_vehicles || []).some((link) => String(link.vehicle_id || "") === String(vehicle.vehicle_id || ""))
+  );
+  host.innerHTML = `
+    ${returnButtonHtml()}
+    <div class="vehicleDetailHeader">
+      <div class="vehicleIdentity${vehicle.image_url ? " hasImage" : ""}">
+        ${vehicleImageThumb(vehicle.image_url)}
+        <h3>${esc(vehicle.make)} / ${esc(vehicle.model)}</h3>
+        <p>${esc(vehicle.tags_text || "Unknown")} · ${esc(vehicle.lanes_text || "暂无改装赛道")}</p>
+        ${vehicle.vehicle_id ? `<button class="secondary vehicleEditBtn" type="button" data-action="edit-vehicle" data-vehicle-id="${esc(vehicle.vehicle_id)}">竞品参考</button>` : ""}
+      </div>
+      <div class="vehicleStats">
+        <div><strong>${esc(vehicle.asin_count || 0)}</strong><span>ASIN</span></div>
+        <div><strong>${esc(fmt(vehicle.monthly_sales))}</strong><span>月销量</span></div>
+        <div><strong>${esc(fmt(Math.round(vehicle.monthly_revenue)))}</strong><span>月销售额</span></div>
+        <div><strong>${esc(fmt(vehicle.avg_score))}</strong><span>机会分</span></div>
+      </div>
+    </div>
+    <h3>关联 ASIN / 产品证据</h3>
+    ${table(topRows, [
+      { key: "asin", label: "ASIN" },
+      { key: "amazon_title", label: "Amazon标题", render: (r) => clippedText(r.amazon_title, 56) },
+      { key: "brand", label: "品牌" },
+      { key: "category_path", label: "产品类型/类目", render: (r) => clippedText(r.category_path, 38) },
+      { key: "modification_lane", label: "改装赛道" },
+      { key: "monthly_sales", label: "月销量" },
+      { key: "monthly_revenue", label: "月销售额" },
+      { key: "price", label: "价格" },
+      { key: "_detail", label: "详情" },
+    ])}
+    <h3>关联平台 / Platform</h3>
+    ${table(relatedPlatforms, [
+      { key: "platform_type", label: "平台子分类" },
+      { key: "platform_label", label: "平台名称", render: (r) => clippedText(r.platform_label, 48) },
+      { key: "asin_count", label: "ASIN数" },
+      { key: "monthly_sales", label: "月销量" },
+      { key: "monthly_revenue", label: "月销售额" },
+      { key: "_platform_select", label: "详情", render: (r) => `<button data-action="select-platform" data-platform-key="platform_${esc(r.platform_id)}">查看平台</button>` },
+    ])}
+    <h3>相关品类机会</h3>
+    ${table(categories, [
+      { key: "category_name", label: "品类名称" },
+      { key: "category_name_en", label: "英文品类" },
+      { key: "monthly_sales", label: "月销量" },
+      { key: "monthly_revenue", label: "月销售额" },
+      { key: "category_opportunity_score", label: "category_opportunity_score" },
+      { key: "status", label: "状态" },
+    ])}
+  `;
+  document.querySelectorAll('[data-action="edit-vehicle"]').forEach((btn) => {
+    btn.addEventListener("click", () => openVehicleEdit(btn.dataset.vehicleId));
+  });
+  document.querySelectorAll('[data-action="select-platform"]').forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedPlatformKey = btn.dataset.platformKey || "";
+      renderPlatformLibrary();
+      document.getElementById("platformDetailView")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+  wireReturnButtons();
+  wireDetailButtons();
+}
+
+function renderVehicleLibrary() {
+  const summaryHost = document.getElementById("vehicleSummaryTable");
+  if (!summaryHost) return;
+  const vehicles = buildVehicleLibraryRows();
+  const makes = [...new Set(vehicles.map((row) => row.make))].sort((a, b) => {
+    if (a === "Unknown Make") return 1;
+    if (b === "Unknown Make") return -1;
+    return a.localeCompare(b);
+  });
+  if (!selectedVehicleMake || !makes.includes(selectedVehicleMake)) selectedVehicleMake = makes[0] || "";
+  const models = vehicles.filter((row) => row.make === selectedVehicleMake);
+  if (!selectedVehicleKey || !models.some((row) => row.key === selectedVehicleKey)) selectedVehicleKey = models[0]?.key || "";
+  const selected = vehicles.find((row) => row.key === selectedVehicleKey);
+
+  const selection = document.getElementById("vehicleLibrarySelection");
+  if (selection) selection.textContent = selected ? `${selected.make} / ${selected.model}` : "尚未选择车型";
+
+  renderVehicleDetail(selected);
+  summaryHost.innerHTML = table(vehicles, [
+    { key: "image_url", label: "车型图", render: (r) => vehicleImageThumb(r.image_url) },
+    { key: "make", label: "车厂/厂商" },
+    { key: "model", label: "车型/平台/适配范围" },
+    { key: "tags_text", label: "类型分类" },
+    { key: "asin_count", label: "ASIN数" },
+    { key: "product_type_count", label: "产品类型数" },
+    { key: "monthly_sales", label: "月销量" },
+    { key: "monthly_revenue", label: "月销售额" },
+    { key: "avg_score", label: "机会分" },
+    { key: "top_product_types", label: "Top产品类型", render: (r) => productTypeChips(r.top_product_types) },
+    { key: "_vehicle_edit", label: "操作", render: (r) => r.vehicle_id ? `<button data-action="edit-vehicle" data-vehicle-id="${esc(r.vehicle_id)}">编辑</button>` : "" },
+  ]);
+  document.querySelectorAll('#vehicleSummaryTable [data-action="edit-vehicle"]').forEach((btn) => {
+    btn.addEventListener("click", () => openVehicleEdit(btn.dataset.vehicleId));
+  });
+}
+
+function renderVehicleLibraryPicker() {
+  const vehicles = buildVehicleLibraryRows();
+  renderVehicleColumnBrowser(document.getElementById("vehicleLibraryPickerColumns"), vehicles, {
+    mode: "library",
+    category: vehicleBrowserCategory,
+    make: vehicleBrowserMake,
+    search: document.getElementById("vehicleLibraryPickerSearch")?.value || "",
+  });
+}
+
+function platformYearRange(row) {
+  return [row.year_start, row.year_end].filter((x) => x !== undefined && x !== null && x !== "").join("-");
+}
+
+function platformLinkYearRange(row) {
+  return [row.vehicle_year_start, row.vehicle_year_end].filter((x) => x !== undefined && x !== null && x !== "").join("-");
+}
+
+function platformLabel(platform) {
+  const parts = [platform.platform_name, platform.manufacturer, platform.platform_family, platform.platform_codes, platform.system_type]
+    .filter(Boolean);
+  return platform.platform_label || platform.label || parts.join(" ") || platform.platform_name || "Unknown";
+}
+
+function platformLibraryKey(platform) {
+  return platform.library_key || (platform.platform_id || platform.id ? `platform_${platform.platform_id || platform.id}` : `generic::${platform.platform_type || ""}::${platform.platform_name || platform.platform_label || ""}`);
+}
+
+function platformSubText(platform) {
+  return [platform.manufacturer, platform.platform_family, platform.platform_codes, platform.system_type, platformYearRange(platform)]
+    .filter(Boolean)
+    .join(" 路 ");
+}
+
+function renderPlatformVehicleQuickRows() {
+  const host = document.getElementById("platformVehicleQuickRows");
+  if (!host) return;
+  if (!platformVehicleQuickRows.length) platformVehicleQuickRows = [{ year_range: "", brand: "Chevrolet", model: "" }];
+  host.innerHTML = `
+    <div class="platformVehicleQuickHeader">
+      <span>年份</span>
+      <span>品牌</span>
+      <span>车型</span>
+      <span></span>
+    </div>
+    ${platformVehicleQuickRows.map((row, index) => `
+      <div class="platformVehicleQuickRow" data-platform-vehicle-row="${index}">
+        <input data-platform-vehicle-field="year_range" value="${esc(row.year_range || "")}" placeholder="1974-1979" />
+        <input data-platform-vehicle-field="brand" value="${esc(row.brand || "")}" placeholder="Chevrolet" />
+        <input data-platform-vehicle-field="model" value="${esc(row.model || "")}" placeholder="Camaro / C10 / Corvette" />
+        <button type="button" class="secondary" data-action="remove-platform-vehicle-row" data-row-index="${index}" ${platformVehicleQuickRows.length <= 1 ? "disabled" : ""}>删除</button>
+      </div>
+    `).join("")}
+  `;
+  host.querySelectorAll("[data-platform-vehicle-field]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const rowEl = input.closest("[data-platform-vehicle-row]");
+      const index = Number(rowEl?.dataset.platformVehicleRow || 0);
+      const field = input.dataset.platformVehicleField;
+      platformVehicleQuickRows[index][field] = input.value;
+    });
+  });
+  host.querySelectorAll('[data-action="remove-platform-vehicle-row"]').forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const index = Number(btn.dataset.rowIndex || -1);
+      if (index >= 0 && platformVehicleQuickRows.length > 1) {
+        platformVehicleQuickRows.splice(index, 1);
+        renderPlatformVehicleQuickRows();
+      }
+    });
+  });
+}
+
+function platformVehicleRowsPayload() {
+  return platformVehicleQuickRows
+    .map((row) => ({
+      year_range: String(row.year_range || "").trim(),
+      brand: String(row.brand || "").trim(),
+      model: String(row.model || "").trim(),
+    }))
+    .filter((row) => row.year_range || row.brand || row.model);
+}
+
+function renderPlatformUrlRows() {
+  const host = document.getElementById("platformUrlRows");
+  if (!host) return;
+  if (!platformUrlRows.length) platformUrlRows = [{ url: "", label: "", notes: "" }];
+  host.innerHTML = `
+    <div class="platformVehicleQuickHeader platformUrlHeader">
+      <span>独立站地址</span>
+      <span>名称</span>
+      <span>备注</span>
+      <span></span>
+    </div>
+    ${platformUrlRows.map((row, index) => `
+      <div class="platformVehicleQuickRow platformUrlRow" data-platform-url-row="${index}">
+        <input data-platform-url-field="url" value="${esc(row.url || "")}" placeholder="https://..." />
+        <input data-platform-url-field="label" value="${esc(row.label || "")}" placeholder="品牌站 / 产品页" />
+        <input data-platform-url-field="notes" value="${esc(row.notes || "")}" placeholder="平台相关产品独立站地址" />
+        <button type="button" class="secondary" data-action="remove-platform-url-row" data-row-index="${index}" ${platformUrlRows.length <= 1 ? "disabled" : ""}>删除</button>
+      </div>
+    `).join("")}
+  `;
+  host.querySelectorAll("[data-platform-url-field]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const rowEl = input.closest("[data-platform-url-row]");
+      const index = Number(rowEl?.dataset.platformUrlRow || 0);
+      const field = input.dataset.platformUrlField;
+      platformUrlRows[index][field] = input.value;
+    });
+  });
+  host.querySelectorAll('[data-action="remove-platform-url-row"]').forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const index = Number(btn.dataset.rowIndex || -1);
+      if (index >= 0 && platformUrlRows.length > 1) {
+        platformUrlRows.splice(index, 1);
+        renderPlatformUrlRows();
+      }
+    });
+  });
+}
+
+function platformUrlRowsPayload() {
+  return platformUrlRows
+    .map((row) => ({
+      url: String(row.url || "").trim(),
+      label: String(row.label || "").trim(),
+      notes: String(row.notes || "").trim(),
+    }))
+    .filter((row) => row.url);
+}
+
+function parsePlatformFitmentEvidence(text) {
+  const rows = [];
+  let sectionBrand = "";
+  const knownBrands = ["Chevrolet", "GMC", "Oldsmobile", "Pontiac", "Buick", "Checker", "Ford", "Honda", "Toyota", "Dodge", "Jeep", "BMW"];
+  const cleanCell = (value) => String(value || "")
+    .replace(/\*\*/g, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const normalizeYear = (value) => cleanCell(value)
+    .replace(/[，、]/g, ",")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s*,\s*/g, ", ")
+    .trim();
+  const pushRow = (yearRange, brand, model) => {
+    const row = {
+      year_range: normalizeYear(yearRange),
+      brand: cleanCell(brand),
+      model: cleanCell(model),
+    };
+    row.model = row.model.replace(new RegExp(`^${row.brand}\\s+`, "i"), "").trim();
+    if (!row.brand || !row.model || !/(?:19|20)\d{2}/.test(row.year_range)) return;
+    rows.push(row);
+  };
+  const parseLeadingYearRow = (value, fallbackBrand = "") => {
+    const normalized = cleanCell(value).replace(/[，、]/g, ",");
+    const match = normalized.match(/^((?:(?:19|20)\d{2}(?:\s*-\s*(?:19|20)\d{2})?)(?:\s*,\s*(?:(?:19|20)\d{2})(?:\s*-\s*(?:19|20)\d{2})?)*)\s+(.+)$/);
+    if (!match) return null;
+    const rest = cleanCell(match[2]);
+    const brand = knownBrands.find((item) => rest.toLowerCase().startsWith(`${item.toLowerCase()} `)) || fallbackBrand;
+    const model = brand ? rest.replace(new RegExp(`^${brand}\\s+`, "i"), "") : rest;
+    return {
+      year_range: normalizeYear(match[1]),
+      brand: cleanCell(brand),
+      model: cleanCell(model),
+    };
+  };
+  String(text || "").split(/\r?\n/).forEach((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed === "---") return;
+    const heading = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (heading) {
+      const name = cleanCell(heading[1]);
+      if (knownBrands.some((brand) => brand.toLowerCase() === name.toLowerCase())) sectionBrand = name;
+      return;
+    }
+    if (/^\|\s*-+/.test(trimmed) || /品牌\s*\|\s*车型\s*\|\s*年份/.test(trimmed)) return;
+    if (trimmed.includes("|")) {
+      const cells = trimmed.replace(/^\|/, "").replace(/\|$/, "").split("|").map(cleanCell);
+      if (cells.length < 3) return;
+      const yearIndex = cells.findIndex((cell) => /(?:19|20)\d{2}/.test(cell));
+      const brandIndex = cells.findIndex((cell) => knownBrands.some((brand) => brand.toLowerCase() === cell.toLowerCase()));
+      if (yearIndex < 0) return;
+      const brand = brandIndex >= 0 ? cells[brandIndex] : sectionBrand;
+      const model = cells.find((cell, index) => index !== yearIndex && index !== brandIndex && cell && !/^(品牌|车型|年份)$/.test(cell)) || "";
+      pushRow(cells[yearIndex], brand, model);
+      return;
+    }
+    const tabCells = trimmed.split(/\t+/).map(cleanCell).filter(Boolean);
+    if (tabCells.length >= 3) {
+      const yearIndex = tabCells.findIndex((cell) => /(?:19|20)\d{2}/.test(cell));
+      const brandIndex = tabCells.findIndex((cell) => knownBrands.some((brand) => brand.toLowerCase() === cell.toLowerCase()));
+      if (yearIndex >= 0) {
+        const brand = brandIndex >= 0 ? tabCells[brandIndex] : sectionBrand;
+        const model = tabCells.find((cell, index) => index !== yearIndex && index !== brandIndex) || "";
+        pushRow(tabCells[yearIndex], brand, model);
+      }
+      return;
+    }
+    const parsed = parseLeadingYearRow(trimmed, sectionBrand);
+    if (parsed) pushRow(parsed.year_range, parsed.brand, parsed.model);
+  });
+  return rows;
+}
+
+function parsePlatformVehicleText(value) {
+  return parsePlatformFitmentEvidence(String(value || "")).find(Boolean) || { year_range: "", brand: "", model: String(value || "").trim() };
+}
+
+function platformById(platformId) {
+  const id = String(platformId || "");
+  return (state.platform_library || []).find((platform) => String(platform.platform_id || platform.id || "") === id)
+    || (state.platforms || []).find((platform) => String(platform.id || "") === id);
+}
+
+function renderPlatformSelects(detail = null) {
+  const platforms = detail?.platforms || state.platforms || [];
+  const options = ['<option value="">请选择适配平台</option>']
+    .concat(platforms.map((platform) => `<option value="${esc(platform.id)}">${esc(platformLabel(platform))}</option>`));
+  const select = document.getElementById("asinPlatformSelect");
+  if (select) select.innerHTML = options.join("");
+  renderSelectedPlatformSummary(detail);
+}
+
+function renderSelectedPlatformSummary(detail = null) {
+  const host = document.getElementById("selectedPlatformSummary");
+  if (!host) return;
+  const current = detail || state.current_product_detail || {};
+  const count = (current.platform_fitments || []).length;
+  host.textContent = count ? `\u5df2\u5173\u8054 ${count} \u4e2a\u5e73\u53f0` : "\u5c1a\u672a\u5173\u8054\u5e73\u53f0";
+}
+
+function renderPlatformDetail(platform) {
+  const host = document.getElementById("platformDetailView");
+  if (!host) return;
+  if (!platform) {
+    host.innerHTML = '<div class="detailEmpty">选择或新增一个平台后查看关联车型和 ASIN。</div>';
+    return;
+  }
+  const products = productByAsin();
+  const asinRows = String(platform.related_asins || "")
+    .split("|")
+    .map((asin) => asin.trim().toUpperCase())
+    .filter(Boolean)
+    .map((asin) => products.get(asin) || { asin });
+  const vehicleRows = platform.linked_vehicles || [];
+  const urlRows = platform.platform_urls || [];
+  host.innerHTML = `
+    ${returnButtonHtml()}
+    <div class="platformDetailHeader">
+      <div class="vehicleIdentity platformIdentity${platform.image_url ? " hasImage" : ""}">
+        ${vehicleImageThumb(platform.image_url)}
+        <h3>${esc(platformLabel(platform))}</h3>
+        <p>${esc(platform.platform_type || "Engine Platform")} · ${esc(platformYearRange(platform) || "年份待补")}</p>
+        <p class="hint compactHint platformIntro">${esc(platform.platform_description || platform.representative_vehicles || "暂无平台介绍")}</p>
+        ${platform.notes ? `<p class="hint compactHint">内部备注：${esc(platform.notes)}</p>` : ""}
+        ${platform.is_generic_fitment ? "" : `<button type="button" class="secondary vehicleEditBtn" data-action="edit-platform" data-platform-id="${esc(platform.platform_id || platform.id)}">编辑平台</button>`}
+      </div>
+      <div class="vehicleStats">
+        <div><strong>${esc(platform.asin_count || 0)}</strong><span>ASIN</span></div>
+        <div><strong>${esc(platform.linked_vehicle_count || 0)}</strong><span>已录入车型</span></div>
+        <div><strong>${esc(platform.unregistered_vehicle_count || 0)}</strong><span>未入库车型</span></div>
+        <div><strong>${esc(fmt(Math.round(platform.monthly_revenue || 0)))}</strong><span>月销售额</span></div>
+      </div>
+    </div>
+    <details class="platformDetailSection">
+      <summary>独立站地址 <span>${esc(urlRows.length)}</span></summary>
+      ${table(urlRows, [
+        { key: "url", label: "网址", render: (r) => r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(r.url)}</a>` : "" },
+        { key: "label", label: "名称" },
+        { key: "notes", label: "备注", render: (r) => clippedText(r.notes, 56) },
+      ])}
+    </details>
+    <details class="platformDetailSection">
+      <summary>适配车型 <span>${esc(vehicleRows.length)}</span></summary>
+      ${table(vehicleRows, [
+        { key: "vehicle_label", label: "车型/文本", render: (r) => r.is_registered_vehicle ? esc(r.vehicle_label) : `<span class="mutedRef">${esc(r.vehicle_label || r.raw_vehicle_text)}</span>` },
+        { key: "is_registered_vehicle", label: "是否入库", render: (r) => r.is_registered_vehicle ? "已关联车型库" : '<span class="mutedRef">未入库，仅文本参考</span>' },
+      ])}
+    </details>
+    <details class="platformDetailSection">
+      <summary>关联 ASIN <span>${esc(asinRows.length)}</span></summary>
+      ${table(asinRows, [
+        { key: "asin", label: "ASIN" },
+        { key: "image_url", label: "图", render: (r) => productThumb(r.image_url) },
+        { key: "amazon_title", label: "Amazon标题", render: (r) => clippedText(r.amazon_title, 52) },
+        { key: "brand", label: "品牌" },
+        { key: "category_path", label: "产品类型", render: (r) => clippedText(r.category_path, 38) },
+        { key: "monthly_sales", label: "月销量" },
+        { key: "monthly_revenue", label: "月销售额" },
+        { key: "_detail", label: "详情" },
+      ])}
+    </details>
+  `;
+  wireReturnButtons();
+  wireDetailButtons();
+}
+
+function renderPlatformLibrary() {
+  renderPlatformVehicleQuickRows();
+  const rows = state.platform_library || [];
+  if (!selectedPlatformKey || !rows.some((row) => platformLibraryKey(row) === selectedPlatformKey)) {
+    selectedPlatformKey = rows[0] ? platformLibraryKey(rows[0]) : "";
+  }
+  const selected = rows.find((row) => platformLibraryKey(row) === selectedPlatformKey);
+  renderPlatformDetail(selected);
+  const host = document.getElementById("platformSummaryTable");
+  if (!host) return;
+  const order = ["通用适配", "Engine Platform", "Chassis Platform", "Ignition System Platform", "Exhaust System Platform", "Suspension Platform"];
+  const grouped = new Map();
+  rows.forEach((row) => {
+    const type = row.platform_type || "Unknown";
+    if (!grouped.has(type)) grouped.set(type, []);
+    grouped.get(type).push(row);
+  });
+  const typeNames = [...new Set([...order, ...grouped.keys()])].filter((type) => grouped.has(type));
+  host.innerHTML = typeNames.length ? typeNames.map((type) => `
+    <div class="platformGroup">
+      <div class="platformGroupHeader">
+        <h3>${esc(type)}</h3>
+        <span>${esc(grouped.get(type).length)} 个平台</span>
+      </div>
+      <div class="platformMenuList">
+        ${grouped.get(type).map((r) => {
+          const sub = platformSubText(r);
+          return `<button type="button" class="platformNameBtn" data-action="select-platform" data-platform-key="${esc(platformLibraryKey(r))}">
+            <strong>${esc(platformLabel(r))}</strong>
+            ${sub ? `<span>${esc(sub)}</span>` : ""}
+            <em>${esc(r.asin_count || 0)} ASIN · ${esc(r.linked_vehicle_count || 0)} 车型</em>
+          </button>`;
+        }).join("")}
+      </div>
+    </div>
+  `).join("") : '<div class="detailEmpty">暂无平台。点击“新增平台”录入第一个发动机平台。</div>';
+}
+
+function openPlatformModal(platformId = "") {
+  const form = document.getElementById("platformCreateForm");
+  const platform = platformId ? platformById(platformId) : null;
+  document.getElementById("platformCreateResult").textContent = "";
+  document.getElementById("platformModalTitle").textContent = platform ? "编辑平台" : "新增平台";
+  form.elements.id.value = platform?.platform_id || platform?.id || "";
+  form.elements.platform_type.value = platform?.platform_type || "Engine Platform";
+  form.elements.platform_name.value = platform?.platform_name || "";
+  form.elements.manufacturer.value = platform?.manufacturer || "";
+  form.elements.platform_family.value = platform?.platform_family || "";
+  form.elements.platform_codes.value = platform?.platform_codes || "";
+  form.elements.system_type.value = platform?.system_type || "";
+  form.elements.year_range.value = platform ? platformYearRange(platform) : "";
+  form.elements.platform_description.value = platform?.platform_description || "";
+  form.elements.notes.value = platform?.notes || "";
+  const links = platform?.linked_vehicles || [];
+  platformVehicleQuickRows = links.length ? links.map((link) => ({
+    ...parsePlatformVehicleText(link.raw_vehicle_text || ""),
+    year_range: platformLinkYearRange(link) || parsePlatformVehicleText(link.raw_vehicle_text || "").year_range,
+    brand: link.vehicle_brand || parsePlatformVehicleText(link.raw_vehicle_text || "").brand,
+    model: link.vehicle_model || parsePlatformVehicleText(link.raw_vehicle_text || "").model,
+  })) : [{ year_range: "", brand: "Chevrolet", model: "" }];
+  const urls = platform?.platform_urls || [];
+  platformUrlRows = urls.length ? urls.map((row) => ({
+    url: row.url || "",
+    label: row.label || "",
+    notes: row.notes || "",
+  })) : [{ url: "", label: "", notes: "" }];
+  renderPlatformVehicleQuickRows();
+  renderPlatformUrlRows();
+  document.getElementById("platformCreateModal").classList.remove("hidden");
+}
+
+function selectPlatform(platformKey, options = {}) {
+  selectedPlatformKey = platformKey || "";
+  renderPlatformLibrary();
+  if (options.scroll !== false) document.getElementById("platformDetailView")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function renderAll() {
   renderOverviewDashboard();
+  renderVehicleLibrary();
+  renderPlatformLibrary();
   renderRanking(state.ranking || [], "opportunity");
   renderProductLibrary();
   renderBrandLibrary();
@@ -343,6 +1173,13 @@ function renderAll() {
   renderFiles();
   renderScoreControls();
   renderScoreHistory();
+}
+
+function hoistModals() {
+  ["vehiclePickerModal", "platformFitmentModal", "vehicleEditModal", "vehicleLibraryPickerModal", "platformCreateModal"].forEach((id) => {
+    const modal = document.getElementById(id);
+    if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
+  });
 }
 
 function renderCategoryLibrary() {
@@ -357,14 +1194,14 @@ function renderCategoryLibrary() {
     { key: "monthly_sales", label: "月销量" },
     { key: "monthly_revenue", label: "月销售额" },
     { key: "avg_price", label: "平均价格" },
-    { key: "product_count", label: "商品数" },
-    { key: "brand_count", label: "品牌数" },
-    { key: "seller_count", label: "卖家数" },
+    { key: "product_count", label: "product_count" },
+    { key: "brand_count", label: "brand_count" },
+    { key: "seller_count", label: "seller_count" },
     { key: "opportunity_score", label: "市场机会评分" },
     { key: "related_asin_count", label: "关联ASIN" },
-    { key: "product_library_match_count", label: "产品库命中" },
+    { key: "product_library_match_count", label: "product_library_match_count" },
     { key: "suspect_sample_count", label: "疑似错类" },
-    { key: "review_sample_count", label: "待复核" },
+    { key: "review_sample_count", label: "review_sample_count" },
     { key: "status", label: "状态" },
     { key: "updated_at", label: "更新时间" },
     { key: "_category_actions", label: "操作", render: (r) => `<button data-action="category-detail" data-category-id="${esc(r.id)}">详情</button>` },
@@ -376,14 +1213,14 @@ function renderCategoryLibrary() {
 
 function categoryMetricCards(category) {
   const items = [
-    ["月销量", category.monthly_sales],
+    ["Metric", category.monthly_sales],
     ["月销售额", category.monthly_revenue],
     ["平均价格", category.avg_price],
-    ["商品数", category.product_count],
-    ["品牌数", category.brand_count],
-    ["卖家数", category.seller_count],
-    ["增长率", category.growth_rate ? `${fmt(category.growth_rate)}%` : ""],
-    ["市场集中度", category.market_concentration ? `${fmt(category.market_concentration)}%` : ""],
+    ["Metric", category.product_count],
+    ["Metric", category.brand_count],
+    ["Metric", category.seller_count],
+    ["Metric", category.growth_rate ? `${fmt(category.growth_rate)}%` : ""],
+    ["Metric", category.market_concentration ? `${fmt(category.market_concentration)}%` : ""],
   ];
   return `<div class="categoryMetrics">${items.map(([label, value]) => `<div><span>${esc(fmt(value))}</span><label>${esc(label)}</label></div>`).join("")}</div>`;
 }
@@ -393,7 +1230,7 @@ function renderDecisionLayer(decision) {
   const difficulty = decision.entry_difficulty || {};
   const conclusion = decision.market_conclusion || {};
   const difficultyRows = [
-    { item: "供应链壁垒", score: difficulty.supply_chain_barrier },
+    { item: "Supply chain barrier", score: difficulty.supply_chain_barrier },
     { item: "品牌壁垒", score: difficulty.brand_barrier },
     { item: "内容运营壁垒", score: difficulty.content_operation_barrier },
     { item: "流量壁垒", score: difficulty.traffic_barrier },
@@ -402,10 +1239,9 @@ function renderDecisionLayer(decision) {
     <section class="decisionLayer">
       <div class="decisionHeader">
         <div>
-          <h3>改装事业部决策解释</h3>
-          <p>${esc(decision.decision_note || "")}</p>
+          <h3>机会判断</h3>
+          <p>${esc(conclusion.summary || "根据销量、价格带、竞争和供应链条件综合判断。")}</p>
         </div>
-        <div class="decisionAction">${esc(decision.next_action || "观察中")}</div>
       </div>
       <div class="decisionGrid">
         <div class="decisionCard">
@@ -420,10 +1256,10 @@ function renderDecisionLayer(decision) {
         </div>
         <div class="decisionCard">
           <h4>进入难度 Entry Difficulty</h4>
-          <div class="difficultyScore"><span>${esc(fmt(difficulty.overall))}</span><label>/ 5 · ${esc(difficulty.level || "")}</label></div>
+          <div class="difficultyScore"><span>${esc(fmt(difficulty.overall))}</span><label>/ 5 路 ${esc(difficulty.level || "")}</label></div>
           ${table(difficultyRows, [
             { key: "item", label: "维度" },
-            { key: "score", label: "难度分" },
+            { key: "score", label: "score" },
           ])}
         </div>
         <div class="decisionCard">
@@ -458,36 +1294,36 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
   const productMatchAsins = new Set((data.product_matches || []).map((row) => String(row.asin || "").toUpperCase()));
   const unlinkedRelatedAsins = (data.related_asins || []).filter((row) => !productMatchAsins.has(String(row.asin || "").toUpperCase()));
   document.getElementById("categoryDetailTitle").textContent = `${c.category_name || "品类"} 详情`;
-  document.getElementById("categoryDetailSubtitle").textContent = `${c.category_name_en || ""} · ${c.marketplace || ""} · ${c.source_platform || ""} · ${c.analysis_period || ""} · ${c.status || ""}`;
+  document.getElementById("categoryDetailSubtitle").textContent = `${c.category_name_en || ""} 路 ${c.marketplace || ""} 路 ${c.source_platform || ""} 路 ${c.analysis_period || ""} 路 ${c.status || ""}`;
   document.getElementById("categoryOverviewPane").innerHTML = `
     ${renderDecisionLayer(data.decision_layer)}
     ${categoryMetricCards(c)}
     <div class="chartGrid">
-      ${chartCard("销量趋势", lineChart(data.trend || [], "period", [{ key: "monthly_sales", label: "Monthly Sales", color: "#2563eb" }]))}
-      ${chartCard("销售额趋势", lineChart(data.trend || [], "period", [{ key: "monthly_revenue", label: "Monthly Revenue", color: "#16a34a" }]))}
+      ${chartCard("销量趋势", lineChart(data.trend || [], "period", [{ key: "monthly_sales", label: "月销量", color: "#2563eb" }]))}
+      ${chartCard("销售额趋势", lineChart(data.trend || [], "period", [{ key: "monthly_revenue", label: "月销售额", color: "#16a34a" }]))}
       ${chartCard("Listing 集中度 Top ASIN", barChart(data.related_asins || [], "asin", "sales_proportion", { limit: 10, percent: true }))}
-      ${chartCard("价格带销量分布", barChart(data.price_bands || [], "price_band", "sales", { limit: 12 }))}
+      ${chartCard("价格带销量", barChart(data.price_bands || [], "price_band", "sales", { limit: 12 }))}
     </div>
     <div class="noteBox"><strong>机会判断备注</strong><p>${esc(c.opportunity_notes || "")}</p></div>
   `;
   document.getElementById("categoryTrendPane").innerHTML = `
     <div class="chartGrid">
-      ${chartCard("销量趋势", lineChart(data.trend || [], "period", [{ key: "monthly_sales", label: "Monthly Sales", color: "#2563eb" }]))}
-      ${chartCard("销售额趋势", lineChart(data.trend || [], "period", [{ key: "monthly_revenue", label: "Monthly Revenue", color: "#16a34a" }]))}
+      ${chartCard("销量趋势", lineChart(data.trend || [], "period", [{ key: "monthly_sales", label: "月销量", color: "#2563eb" }]))}
+      ${chartCard("销售额趋势", lineChart(data.trend || [], "period", [{ key: "monthly_revenue", label: "月销售额", color: "#16a34a" }]))}
       ${chartCard("BSR 趋势", lineChart(data.trend || [], "period", [{ key: "avg_bsr", label: "Avg.BSR", color: "#f97316" }]))}
     </div>
     ${table(data.trend || [], [
       { key: "period", label: "周期" },
-      { key: "monthly_sales", label: "销量趋势" },
-      { key: "monthly_revenue", label: "销售额趋势" },
+      { key: "monthly_sales", label: "月销量" },
+      { key: "monthly_revenue", label: "月销售额" },
       { key: "avg_bsr", label: "BSR趋势" },
       { key: "avg_price", label: "价格趋势" },
     ])}
   `;
   document.getElementById("categoryCompetitionPane").innerHTML = `
     <div class="chartGrid">
-      ${chartCard("Top Brand 销量占比", barChart(data.brands || [], "brand", "sales_proportion", { limit: 10, percent: true }))}
-      ${chartCard("Top Seller 销量占比", barChart(data.sellers || [], "seller_name", "sales_proportion", { limit: 10, percent: true }))}
+      ${chartCard("Chart", barChart(data.brands || [], "brand", "sales_proportion", { limit: 10, percent: true }))}
+      ${chartCard("Chart", barChart(data.sellers || [], "seller_name", "sales_proportion", { limit: 10, percent: true }))}
       ${chartCard("Top Brand 销售额", barChart(data.brands || [], "brand", "monthly_revenue", { limit: 10 }))}
       ${chartCard("Top Seller 销售额", barChart(data.sellers || [], "seller_name", "monthly_revenue", { limit: 10 }))}
     </div>
@@ -495,9 +1331,9 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
     ${table(data.brands || [], [
       { key: "ranking", label: "排名" },
       { key: "brand", label: "品牌" },
-      { key: "products", label: "商品数" },
+      { key: "products", label: "products" },
       { key: "monthly_sales", label: "月销量" },
-      { key: "sales_proportion", label: "销量占比" },
+      { key: "sales_proportion", label: "sales_proportion" },
       { key: "monthly_revenue", label: "月销售额" },
       { key: "revenue_proportion", label: "销售额占比" },
       { key: "avg_price", label: "均价" },
@@ -506,9 +1342,9 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
     ${table(data.sellers || [], [
       { key: "ranking", label: "排名" },
       { key: "seller_name", label: "卖家" },
-      { key: "products", label: "商品数" },
+      { key: "products", label: "products" },
       { key: "monthly_sales", label: "月销量" },
-      { key: "sales_proportion", label: "销量占比" },
+      { key: "sales_proportion", label: "sales_proportion" },
       { key: "monthly_revenue", label: "月销售额" },
       { key: "revenue_proportion", label: "销售额占比" },
     ])}
@@ -517,33 +1353,33 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
     <div class="chartGrid">
       ${chartCard("价格带销量", barChart(data.price_bands || [], "price_band", "sales", { limit: 12 }))}
       ${chartCard("价格带销售额", barChart(data.price_bands || [], "price_band", "monthly_revenue", { limit: 12 }))}
-      ${chartCard("价格带商品数量", barChart(data.price_bands || [], "price_band", "products", { limit: 12 }))}
+      ${chartCard("价格带商品数", barChart(data.price_bands || [], "price_band", "products", { limit: 12 }))}
       ${chartCard("价格带销售额占比", barChart(data.price_bands || [], "price_band", "revenue_proportion", { limit: 12, percent: true }))}
     </div>
     ${table(data.price_bands || [], [
       { key: "price_band", label: "价格区间" },
-      { key: "sales", label: "销量" },
-      { key: "monthly_revenue", label: "销售额" },
+      { key: "sales", label: "sales" },
+      { key: "monthly_revenue", label: "月销售额" },
       { key: "products", label: "商品数量" },
-      { key: "sales_proportion", label: "销量占比" },
+      { key: "sales_proportion", label: "sales_proportion" },
       { key: "revenue_proportion", label: "销售额占比" },
     ])}
   `;
   document.getElementById("categoryAsinPane").innerHTML = `
     <div class="chartGrid">
-      ${chartCard("Listing 销量集中度", barChart(data.related_asins || [], "asin", "sales_proportion", { limit: 12, percent: true }))}
-      ${chartCard("Listing 销售额集中度", barChart(data.related_asins || [], "asin", "revenue_proportion", { limit: 12, percent: true }))}
+      ${chartCard("Listing 销量占比", barChart(data.related_asins || [], "asin", "sales_proportion", { limit: 12, percent: true }))}
+      ${chartCard("Listing 销售额占比", barChart(data.related_asins || [], "asin", "revenue_proportion", { limit: 12, percent: true }))}
     </div>
     <h3>已在产品库中关联</h3>
     ${table(data.product_matches || [], [
       { key: "asin", label: "ASIN", render: (r) => `<div class="asinWithThumb"><span>${esc(r.asin)}</span>${imageThumb(r.image_url, r.asin)}</div>` },
-      { key: "amazon_title", label: "产品库标题", render: (r) => multiLineClip(r.amazon_title, 4) },
+      { key: "amazon_title", label: "Amazon标题", render: (r) => multiLineClip(r.amazon_title, 4) },
       { key: "brand", label: "品牌" },
       { key: "monthly_sales", label: "月销量" },
       { key: "monthly_revenue", label: "月销售额" },
       { key: "price", label: "价格" },
       { key: "category_match_type", label: "关联方式" },
-      { key: "category_match_keyword", label: "匹配关键词" },
+      { key: "category_match_keyword", label: "category_match_keyword" },
       { key: "_detail", label: "详情" },
       { key: "_actions", label: "趋势" },
     ])}
@@ -559,8 +1395,8 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
       { key: "monthly_revenue", label: "月销售额" },
       { key: "price", label: "价格" },
       { key: "seller", label: "卖家" },
-      { key: "relation_status", label: "状态" },
-      { key: "_asin_actions", label: "操作", render: (r) => `<div class="tableActionGroup">
+      { key: "relation_status", label: "relation_status" },
+      { key: "_asin_actions", label: "_asin_actions", render: (r) => `<div class="tableActionGroup">
         <button class="secondary" data-action="category-asin" data-category-id="${esc(c.id)}" data-asin="${esc(r.asin)}" data-asin-action="ignore">忽略</button>
         <button class="secondary" data-action="category-asin" data-category-id="${esc(c.id)}" data-asin="${esc(r.asin)}" data-asin-action="competitor_reference">竞品参考</button>
         <button class="danger" data-action="category-asin" data-category-id="${esc(c.id)}" data-asin="${esc(r.asin)}" data-asin-action="remove_sample">剔除样本</button>
@@ -587,7 +1423,7 @@ async function loadCategories() {
 
 async function uploadCategoryReport() {
   const input = document.getElementById("categoryFileInput");
-  if (!input.files.length) return alert("请选择卖家精灵品类 Excel。");
+  if (!input.files.length) return alert("Please complete the required field.");
   const fd = new FormData();
   fd.append("file", input.files[0]);
   document.getElementById("categoryUploadResult").textContent = "正在导入品类市场报告...";
@@ -627,15 +1463,15 @@ async function openCategoryDetail(categoryId, activeSubtab = "overview") {
 
 async function updateAllAmazonInfo() {
   const result = document.getElementById("productLibraryUpdateResult");
-  result.textContent = "正在更新全部 ASIN 的 Amazon 基础信息，Amazon 偶尔会返回机器人检查，请稍等...";
+  result.textContent = "Updating Amazon info for all ASINs...";
   try {
     const data = await api("/api/amazon-url/bulk", { method: "POST" });
     const warningItems = (data.items || []).filter((item) => item.warning);
     const lines = [
-      `完成：共 ${data.total} 个 ASIN，成功读取 ${data.updated} 个，warning ${data.warnings} 个。`,
+      `Done: total ${data.total} ASIN, updated ${data.updated}, warnings ${data.warnings}.`,
       ...warningItems.slice(0, 8).map((item) => `${item.asin}: ${item.warning}`),
     ];
-    if (warningItems.length > 8) lines.push(`还有 ${warningItems.length - 8} 个 warning 未显示。`);
+    if (warningItems.length > 8) lines.push(`${warningItems.length - 8} warnings not shown.`);
     result.textContent = lines.join("\n");
     await loadDashboard();
   } catch (err) {
@@ -646,7 +1482,7 @@ async function updateAllAmazonInfo() {
 async function updateCategoryAsin(categoryId, asin, action) {
   const activeSubtab = document.querySelector(".categorySubTab.active")?.dataset.categorySubtab || "asin";
   if (action === "remove_sample") {
-    const ok = confirm(`确定从当前品类样本中剔除 ${asin}？\n\n这会删除该 ASIN 在本品类报告里的销量/销售额样本，并重算品类分析指标；不会删除产品库 ASIN，也不会删除原始 Excel。`);
+    const ok = confirm(`Remove ${asin} from this category sample?`);
     if (!ok) return;
   }
   await api(`/api/categories/${encodeURIComponent(categoryId)}/asin/${encodeURIComponent(asin)}/action`, {
@@ -660,7 +1496,7 @@ async function updateCategoryAsin(categoryId, asin, action) {
 
 function renderFiles() {
   document.getElementById("fileTable").innerHTML = table(state.files || [], [
-    { key: "file_name", label: "文件名" },
+    { key: "file_name", label: "截图" },
     { key: "file_type", label: "类型" },
     { key: "size_bytes", label: "大小" },
     { key: "imported_at", label: "导入时间" },
@@ -671,10 +1507,10 @@ function renderUploadTables() {
   document.getElementById("ocrTable").innerHTML = table(state.ocr || [], [
     { key: "file_name", label: "截图" },
     { key: "text_count", label: "识别行数" },
-    { key: "avg_confidence", label: "置信度" },
+    { key: "avg_confidence", label: "avg_confidence" },
     { key: "asins", label: "识别ASIN" },
-    { key: "prices", label: "价格候选" },
-    { key: "bsr_values", label: "BSR候选" },
+    { key: "prices", label: "prices" },
+    { key: "bsr_values", label: "bsr_values" },
   ]);
 }
 
@@ -703,36 +1539,39 @@ function renderProductLibrary() {
     );
   });
   document.getElementById("productLibraryTable").innerHTML = table(rows, [
-    { key: "asin", label: "ASIN" },
-    { key: "custom_name", label: "自定义名称" },
-    { key: "amazon_title", label: "Amazon标题/识别标题", render: (r) => clippedText(r.amazon_title, 64) },
+    { key: "asin", label: "ASIN", render: (r) => `<div class="asinWithThumb"><span>${esc(r.asin)}</span>${imageThumb(r.image_url, r.asin)}</div>` },
+    { key: "custom_name", label: "custom_name" },
+    { key: "amazon_title", label: "Amazon标题", render: (r) => multiLineClip(r.amazon_title, 3) },
     { key: "brand", label: "品牌" },
-    { key: "category_path", label: "Amazon品类", render: (r) => clippedText(r.category_path, 44) },
+    { key: "category_path", label: "Amazon品类", render: (r) => multiLineClip(r.category_path, 2) },
     { key: "modification_lane", label: "改装赛道" },
     { key: "vehicle_fitment", label: "适配车型" },
     { key: "monthly_sales", label: "月销量" },
     { key: "monthly_revenue", label: "月销售额" },
     { key: "small_bsr", label: "小类BSR" },
     { key: "price", label: "价格" },
-    { key: "category_summary", label: "关联品类" },
+    { key: "category_summary", label: "关联品类", render: (r) => multiLineClip(r.category_summary, 2) },
     { key: "_detail", label: "详情" },
   ]);
   wireDetailButtons();
-  document.getElementById("textEntryTable").innerHTML = table(state.text_entries || [], [
-    { key: "asin", label: "ASIN" },
-    { key: "title", label: "标题" },
-    { key: "brand", label: "品牌" },
-    { key: "fitment_years", label: "适配年份" },
-    { key: "fitment_models", label: "适配车型" },
-    { key: "replace_part_numbers", label: "替换编号" },
-    { key: "created_at", label: "时间" },
-  ]);
+  const textEntryTable = document.getElementById("textEntryTable");
+  if (textEntryTable) {
+    textEntryTable.innerHTML = table(state.text_entries || [], [
+      { key: "asin", label: "ASIN" },
+      { key: "title", label: "标题" },
+      { key: "brand", label: "品牌" },
+      { key: "fitment_years", label: "适配年份" },
+      { key: "fitment_models", label: "适配车型" },
+      { key: "replace_part_numbers", label: "替换编号" },
+      { key: "created_at", label: "时间" },
+    ]);
+  }
 }
 
 function renderBrandLibrary() {
   const grouped = new Map();
   (state.product_library || []).forEach((row) => {
-    const brand = row.brand || "未识别品牌";
+    const brand = row.brand || "Unknown";
     const item = grouped.get(brand) || { brand, asin_count: 0, monthly_sales: 0, monthly_revenue: 0, score_sum: 0, score_count: 0 };
     item.asin_count += 1;
     item.monthly_sales += Number(row.monthly_sales || 0);
@@ -753,9 +1592,9 @@ function renderBrandLibrary() {
   document.getElementById("brandLibraryTable").innerHTML = table(rows, [
     { key: "brand", label: "品牌" },
     { key: "asin_count", label: "ASIN数" },
-    { key: "monthly_sales", label: "合计月销量" },
-    { key: "monthly_revenue", label: "合计月销售额" },
-    { key: "avg_score", label: "平均机会分" },
+    { key: "monthly_sales", label: "月销量" },
+    { key: "monthly_revenue", label: "月销售额" },
+    { key: "avg_score", label: "机会分" },
   ]);
 }
 
@@ -764,27 +1603,27 @@ function rankingColumns(mode) {
     return [
       { key: "category", label: "品类/赛道" },
       { key: "asin_count", label: "ASIN数" },
-      { key: "monthly_sales", label: "合计月销量" },
-      { key: "monthly_revenue", label: "合计销售额" },
-      { key: "avg_score", label: "平均机会分" },
+      { key: "monthly_sales", label: "月销量" },
+      { key: "monthly_revenue", label: "月销售额" },
+      { key: "avg_score", label: "机会分" },
     ];
   }
   if (mode === "vehicle") {
     return [
       { key: "vehicle_fitment", label: "车型/适配范围" },
-      { key: "asin_count", label: "ASIN数" },
-      { key: "monthly_sales", label: "合计月销量" },
+      { key: "asin_count", label: "ASIN?" },
+      { key: "monthly_sales", label: "月销量" },
       { key: "vehicle_score", label: "车型机会系数" },
     ];
   }
   return [
     { key: "opportunity_score", label: "总分" },
-    { key: "profit_score", label: "利润分" },
-    { key: "seller_competition_score", label: "卖家竞争分" },
+    { key: "profit_score", label: "profit_score" },
+    { key: "seller_competition_score", label: "seller_competition_score" },
     { key: "keyword_score", label: "关键词分" },
     { key: "asin", label: "ASIN" },
-    { key: "custom_name", label: "自定义名称" },
-    { key: "title", label: "Amazon标题/识别标题", render: (r) => clippedText(r.title, 64) },
+    { key: "custom_name", label: "custom_name" },
+    { key: "title", label: "标题", render: (r) => clippedText(r.title, 64) },
     { key: "brand", label: "品牌" },
     { key: "modification_lane", label: "改装赛道" },
     { key: "vehicle_fitment", label: "适配车型" },
@@ -800,6 +1639,23 @@ function renderRanking(rows, mode) {
   document.getElementById("topRanking").innerHTML = table((state.ranking || []).slice(0, 10), rankingColumns("opportunity").slice(0, 10));
   document.getElementById("rankingTable").innerHTML = table(rows || [], rankingColumns(mode));
   wireAnalyzeButtons();
+}
+
+function monthTick(value) {
+  const match = String(value || "").match(/^(?:19|20)\d{2}[-/.年]\s*(1[0-2]|0?[1-9])(?:\D|$)/);
+  return match ? match[1].padStart(2, "0") : "";
+}
+
+function quarterMonthTicks(values) {
+  const quarterMonths = new Set(["03", "06", "09", "12"]);
+  const quarterly = values.filter((item) => quarterMonths.has(monthTick(item.x || item)));
+  return quarterly.length ? quarterly : values;
+}
+
+function axisTickLabel(value, options = {}) {
+  if (!options.monthOnlyTicks) return value;
+  const month = monthTick(value);
+  return month ? `${month}月` : value;
 }
 
 function buildSeriesSvg(seriesList, xKey, yKey, options = {}) {
@@ -829,12 +1685,12 @@ function buildSeriesSvg(seriesList, xKey, yKey, options = {}) {
     return height - padB - ratio * (height - padT - padB);
   };
 
-  const gridVals = options.bsr ? [1, 10, 100, 1000, 10000, 100000].filter((v) => v >= yMin && v <= yMax) : [];
+  const gridVals = options.bsr ? [1, 10, 100, 1000, 10000, 100000].filter((v) => v >= yMin && v <= yMax) : [0.25, 0.5, 0.75, 1].map((ratio) => yMin + ratio * (yMax - yMin));
   const grid = gridVals.map((v) => {
     const y = yFor(v);
-    const label = v >= 1000 ? `${v / 1000}k` : String(v);
+    const label = v >= 1000 ? `${fmt(v / 1000)}k` : fmt(Math.round(v));
     return `<line x1="${padL}" x2="${width - padR}" y1="${y}" y2="${y}" class="chartGridLine" />
-      <text x="8" y="${y + 4}" class="axisLabel">Top ${label}</text>`;
+      <text x="8" y="${y + 4}" class="axisLabel">${options.bsr ? "Top " : ""}${label}</text>`;
   }).join("");
 
   const paths = pointsBySeries.map((series) => {
@@ -843,20 +1699,35 @@ function buildSeriesSvg(seriesList, xKey, yKey, options = {}) {
     const circles = coords.map((p) => `<circle cx="${p.xPos}" cy="${p.yPos}" r="${options.bsr ? 3 : 4}" fill="${series.color}"><title>${esc(series.name)} | ${esc(p.row[xKey])}: ${esc(p.row[yKey])}</title></circle>`).join("");
     return `<polyline fill="none" stroke="${series.color}" stroke-width="${options.bsr ? 2.4 : 3}" points="${poly}" />${circles}`;
   }).join("");
+  const firstSeries = pointsBySeries[0] || { points: [] };
+  const labelStep = Math.max(Math.ceil(firstSeries.points.length / 8), 1);
+  const labelPoints = options.monthOnlyTicks
+    ? quarterMonthTicks(firstSeries.points)
+    : firstSeries.points.filter((p, i) => {
+      const month = String(p.x || "").slice(5, 7);
+      const prevYear = i > 0 ? String(firstSeries.points[i - 1].x || "").slice(0, 4) : "";
+      const year = String(p.x || "").slice(0, 4);
+      return i % labelStep === 0 || i === firstSeries.points.length - 1 || year !== prevYear || ["03", "06", "09", "12"].includes(month);
+    });
+  const xLabels = labelPoints.map((p, i, arr) => {
+      const originalIndex = firstSeries.points.indexOf(p);
+      return `<text x="${xFor(originalIndex, firstSeries.points.length)}" y="${height - 12}" text-anchor="${i === 0 ? "start" : i === arr.length - 1 ? "end" : "middle"}" class="axisLabel">${esc(axisTickLabel(p.x, options))}</text>`;
+    }).join("");
   const legend = pointsBySeries.map((s) => `<span class="legendSwatch" style="background:${s.color}"></span>${esc(s.name)}`).join(" ");
   const caption = options.bsr
     ? `BSR\u6392\u540d\u8d8a\u5c0f\u8d8a\u597d\uff1b\u56fe\u4e2d\u8d8a\u9760\u4e0a\u4ee3\u8868\u6392\u540d\u8d8a\u9760\u524d\u3002\u8303\u56f4 ${fmt(Math.round(min))} - ${fmt(Math.round(max))}`
-    : `\u8303\u56f4 ${fmt(min)} - ${fmt(max)}\uff0c\u5e8f\u5217 ${pointsBySeries.length}\uff0c\u6700\u591a ${maxLen} \u4e2a\u70b9`;
+    : `${esc(options.caption || "月度时间线")}：范围 ${fmt(min)} - ${fmt(max)}，共 ${maxLen} 个月`;
   return `<div class="chartLegend">${legend}</div><div class="chartCaption">${caption}</div><svg class="spark ${options.bsr ? 'bsrSpark' : ''}" viewBox="0 0 ${width} ${height}">
     ${grid}
     ${paths}
+    ${xLabels}
   </svg>`;
 }
 
-function buildBarSvg(seriesList, xKey, yKey) {
+function buildBarSvg(seriesList, xKey, yKey, options = {}) {
   const series = seriesList.filter((s) => (s.rows || []).some((row) => Number(row[yKey]) > 0));
   if (!series.length) return '<div class="empty">No revenue data</div>';
-  const width = 820, height = 250, padL = 50, padR = 18, padT = 22, padB = 42;
+  const width = 820, height = 250, padL = 62, padR = 18, padT = 22, padB = 42;
   const allValues = series.flatMap((s) => (s.rows || []).map((row) => Number(row[yKey] || 0))).filter((v) => Number.isFinite(v) && v >= 0);
   const max = Math.max(...allValues, 1);
   const periods = [...new Set(series.flatMap((s) => (s.rows || []).map((row) => row[xKey]).filter(Boolean)))].sort();
@@ -865,8 +1736,18 @@ function buildBarSvg(seriesList, xKey, yKey) {
   const yFor = (value) => height - padB - (Number(value || 0) / max) * (height - padT - padB);
   const grid = [0.25, 0.5, 0.75, 1].map((ratio) => {
     const y = height - padB - ratio * (height - padT - padB);
-    return `<line x1="${padL}" x2="${width - padR}" y1="${y}" y2="${y}" class="chartGridLine" />`;
+    const value = max * ratio;
+    const prefix = options.currency === false ? "" : "$";
+    const label = value >= 1000000
+      ? `${prefix}${fmt(Math.round(value / 10000) / 100)}M`
+      : value >= 1000
+        ? `${prefix}${fmt(Math.round(value / 1000))}k`
+        : `${prefix}${fmt(Math.round(value))}`;
+    return `<line x1="${padL}" x2="${width - padR}" y1="${y}" y2="${y}" class="chartGridLine" />
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" class="axisLabel">${esc(label)}</text>`;
   }).join("");
+  const yearList = [...new Set(periods.map((period) => String(period).slice(0, 4)).filter(Boolean))];
+  const yearColors = new Map(yearList.map((year, index) => [year, colors[index % colors.length]]));
   const bars = series.map((s, si) => {
     const color = colors[si % colors.length];
     const byPeriod = new Map((s.rows || []).map((row) => [row[xKey], row]));
@@ -876,15 +1757,21 @@ function buildBarSvg(seriesList, xKey, yKey) {
       const x = padL + pi * xStep + (xStep - barW * series.length) / 2 + si * barW;
       const y = yFor(value);
       const h = height - padB - y;
-      return `<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(0, h)}" fill="${color}" rx="2"><title>${esc(s.name)} | ${esc(period)}: ${fmt(value)}</title></rect>`;
+      const barColor = options.colorByYear && series.length === 1 ? (yearColors.get(String(period).slice(0, 4)) || color) : color;
+      return `<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(0, h)}" fill="${barColor}" rx="2"><title>${esc(s.name)} | ${esc(period)}: ${fmt(value)}</title></rect>`;
     }).join("");
   }).join("");
-  const labels = periods.filter((_p, i) => i % Math.ceil(Math.max(periods.length / 8, 1)) === 0).map((period) => {
+  const labelPeriods = options.monthOnlyTicks
+    ? quarterMonthTicks(periods)
+    : periods.filter((_p, i) => i % Math.ceil(Math.max(periods.length / 8, 1)) === 0);
+  const labels = labelPeriods.map((period) => {
     const i = periods.indexOf(period);
-    return `<text x="${padL + i * xStep + xStep / 2}" y="${height - 13}" text-anchor="middle" class="axisLabel">${esc(period)}</text>`;
+    return `<text x="${padL + i * xStep + xStep / 2}" y="${height - 13}" text-anchor="middle" class="axisLabel">${esc(axisTickLabel(period, options))}</text>`;
   }).join("");
-  const legend = series.map((s, i) => `<span class="legendSwatch" style="background:${colors[i % colors.length]}"></span>${esc(s.name)}`).join(" ");
-  return `<div class="chartLegend">${legend}</div><div class="chartCaption">\u9500\u552e\u989d = \u5386\u53f2\u9500\u91cf\u8868\u4e2d\u7684 revenue\uff0c\u60ac\u505c\u67f1\u5b50\u53ef\u770b\u5177\u4f53\u6570\u503c\u3002</div><svg class="spark revenueSpark" viewBox="0 0 ${width} ${height}">${grid}${bars}${labels}</svg>`;
+  const legend = options.colorByYear && series.length === 1
+    ? yearList.map((year) => `<span class="legendSwatch" style="background:${yearColors.get(year)}"></span>${esc(year)}`).join(" ")
+    : series.map((s, i) => `<span class="legendSwatch" style="background:${colors[i % colors.length]}"></span>${esc(s.name)}`).join(" ");
+  return `<div class="chartLegend">${legend}</div><div class="chartCaption">${esc(options.caption || "每个月只显示一根柱；悬停可看具体数值。")}</div><svg class="spark revenueSpark" viewBox="0 0 ${width} ${height}">${grid}${bars}${labels}</svg>`;
 }
 
 function bsrPriorityLabel(value) {
@@ -908,7 +1795,7 @@ function bsrPriorityRows(items) {
       asin: item.asin,
       best_bsr: best || "",
       latest_bsr: latest || "",
-      bsr_score: score.bsr_score ?? "",
+      bsr_score: fmt(score.bsr_score),
       bsr_priority: bsrPriorityLabel(best),
       volatility: values.length > 1 ? (volatility > 5 ? "\u9ad8" : volatility > 1.5 ? "\u4e2d" : "\u4f4e") : "",
       note: volatility > 5 ? "\u6ce2\u52a8\u5927\uff1a\u53ef\u80fd\u5b63\u8282\u6027/\u65ad\u8d27/\u4fc3\u9500" : "",
@@ -1010,11 +1897,12 @@ function fillProductEditForm(detail) {
   form.reset();
   editFields.forEach((field) => {
     const el = form.elements[field];
-    if (el) el.value = data[field] ?? "";
+    if (el) el.value = data[field] || "";
   });
   form.elements.asin.value = detail.asin;
+  if (form.elements.asin_display) form.elements.asin_display.value = detail.asin;
   document.getElementById("detailTitle").textContent = `${detail.asin} 详情`;
-  document.getElementById("detailSubtitle").textContent = data.amazon_title || data.custom_name || "基础信息和改装补充统一归档在此 ASIN 下。";
+  document.getElementById("detailSubtitle").textContent = data.amazon_title || data.custom_name || "Unknown";
   const amazonUrl = data.amazon_url || `https://www.amazon.com/dp/${detail.asin}`;
   const imageUrl = data.image_url || "";
   form.elements.amazon_url.value = amazonUrl;
@@ -1025,8 +1913,241 @@ function fillProductEditForm(detail) {
   img.classList.toggle("emptyImage", !imageUrl);
 }
 
+function fitmentYearRange(row) {
+  const start = row.vehicle_year_start ?? row.year_start ?? "";
+  const end = row.vehicle_year_end ?? row.year_end ?? "";
+  return [start, end].filter((x) => x !== "").join("-");
+}
+
+function fitmentVehicleLabel(vehicle) {
+  return vehicle.label || [vehicle.brand, vehicle.model, vehicle.generation, vehicle.chassis_code, fitmentYearRange(vehicle), vehicle.engine_code]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function selectedFitmentVehicleIds() {
+  return [...pendingFitmentVehicleIds];
+}
+
+function allVehiclesById() {
+  const map = new Map();
+  (state.vehicles || []).forEach((vehicle) => map.set(String(vehicle.id), vehicle));
+  (state.current_product_detail?.vehicles || []).forEach((vehicle) => map.set(String(vehicle.id), vehicle));
+  (state.vehicle_library || []).forEach((vehicle) => {
+    if (vehicle.vehicle_id) map.set(String(vehicle.vehicle_id), {
+      id: vehicle.vehicle_id,
+      brand: vehicle.brand,
+      model: vehicle.model,
+      generation: vehicle.generation,
+      chassis_code: vehicle.chassis_code,
+      year_start: vehicle.year_start,
+      year_end: vehicle.year_end,
+      engine_code: vehicle.engine_code,
+      image_url: vehicle.image_url,
+      label: vehicle.vehicle_label,
+    });
+  });
+  return map;
+}
+
+function openVehicleEdit(vehicleId) {
+  const vehicle = allVehiclesById().get(String(vehicleId));
+  if (!vehicle) return alert("Please complete the required field.");
+  const form = document.getElementById("vehicleEditForm");
+  form.elements.id.value = vehicle.id || vehicleId;
+  form.elements.brand.value = vehicle.brand || "";
+  form.elements.model.value = vehicle.model || "";
+  form.elements.generation.value = vehicle.generation || "";
+  form.elements.chassis_code.value = vehicle.chassis_code || "";
+  form.elements.year_range.value = fitmentYearRange(vehicle);
+  form.elements.engine_code.value = vehicle.engine_code || "";
+  form.elements.vehicle_type.value = vehicle.vehicle_type || "";
+  form.elements.image_url.value = vehicle.image_url || "";
+  form.elements.notes.value = vehicle.notes || "";
+  document.getElementById("vehicleEditModal").classList.remove("hidden");
+}
+
+function modalVehiclePayload() {
+  return {
+    brand: (document.getElementById("modalVehicleBrand")?.value || "").trim(),
+    model: (document.getElementById("modalVehicleModel")?.value || "").trim(),
+    generation: (document.getElementById("modalVehicleGeneration")?.value || "").trim(),
+    chassis_code: (document.getElementById("modalVehicleChassis")?.value || "").trim(),
+    year_range: (document.getElementById("modalVehicleYearRange")?.value || "").trim(),
+    engine_code: (document.getElementById("modalVehicleEngine")?.value || "").trim(),
+    image_url: (document.getElementById("modalVehicleImageUrl")?.value || "").trim(),
+  };
+}
+
+function syncModalVehicleToForm() {
+  const form = document.getElementById("fitmentForm");
+  if (!form) return;
+  const payload = modalVehiclePayload();
+  ["brand", "model", "generation", "chassis_code", "year_range", "engine_code", "image_url"].forEach((key) => {
+    if (form.elements[key]) form.elements[key].value = payload[key] || "";
+  });
+}
+
+function clearModalVehicleForm() {
+  ["modalVehicleBrand", "modalVehicleModel", "modalVehicleGeneration", "modalVehicleChassis", "modalVehicleYearRange", "modalVehicleEngine", "modalVehicleImageUrl"].forEach((id) => {
+    const input = document.getElementById(id);
+    if (input) input.value = "";
+  });
+  syncModalVehicleToForm();
+}
+
+function renderSelectedVehicleSummary() {
+  const host = document.getElementById("selectedVehicleSummary");
+  if (!host) return;
+  const detail = state.current_product_detail || {};
+  const count = (detail.fitments || []).length;
+  host.textContent = count ? `\u5df2\u5173\u8054 ${count} \u4e2a\u8f66\u578b` : "\u5c1a\u672a\u5173\u8054\u8f66\u578b";
+}
+
+function renderFitmentOptions(detail) {
+  const vehicles = detail.vehicles || [];
+  const linkedIds = new Set((detail.fitments || []).map((row) => String(row.vehicle_id || "")).filter(Boolean));
+  const categorySelect = document.getElementById("fitmentCategorySelect");
+  const makeSelect = document.getElementById("fitmentMakeSelect");
+  const modelSelect = document.getElementById("fitmentModelSelect");
+  if (categorySelect && makeSelect && modelSelect) {
+    const categories = ["全部", ...[...new Set(vehicles.map(vehicleCategoryLabel).filter(Boolean))].sort()];
+    if (!categories.includes(fitmentBrowserCategory)) fitmentBrowserCategory = "全部";
+    const categoryRows = fitmentBrowserCategory === "全部" ? vehicles : vehicles.filter((vehicle) => vehicleCategoryLabel(vehicle) === fitmentBrowserCategory);
+    const makes = [...new Set(categoryRows.map((vehicle) => vehicle.brand || "Unknown Make"))].sort();
+    if (!makes.includes(fitmentBrowserMake)) fitmentBrowserMake = makes[0] || "";
+    const modelRows = categoryRows.filter((vehicle) => (vehicle.brand || "Unknown Make") === fitmentBrowserMake);
+    if (!modelRows.some((vehicle) => String(vehicle.id) === fitmentCascadeVehicleId)) fitmentCascadeVehicleId = modelRows.find((vehicle) => !linkedIds.has(String(vehicle.id)))?.id || modelRows[0]?.id || "";
+    categorySelect.innerHTML = categories.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
+    categorySelect.value = fitmentBrowserCategory;
+    makeSelect.innerHTML = makes.length ? makes.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("") : '<option value="">暂无品牌</option>';
+    makeSelect.value = fitmentBrowserMake;
+    modelSelect.innerHTML = modelRows.length ? modelRows.map((vehicle) => `<option value="${esc(vehicle.id)}" ${linkedIds.has(String(vehicle.id)) ? "disabled" : ""}>${esc(fitmentVehicleLabel(vehicle))}${linkedIds.has(String(vehicle.id)) ? " (linked)" : ""}</option>`).join("") : '<option value="">No model</option>';
+    modelSelect.value = fitmentCascadeVehicleId;
+    pendingFitmentVehicleIds = fitmentCascadeVehicleId && !linkedIds.has(String(fitmentCascadeVehicleId)) ? new Set([String(fitmentCascadeVehicleId)]) : new Set();
+    const selectedVehicle = vehicles.find((vehicle) => String(vehicle.id) === String(fitmentCascadeVehicleId));
+    const summary = document.getElementById("fitmentCascadeSummary");
+    if (summary) summary.textContent = selectedVehicle ? `Will link: ${fitmentVehicleLabel(selectedVehicle)}` : "请选择车型";
+  }
+  renderSelectedVehicleSummary();
+  const brands = [...new Set(vehicles.map((v) => v.brand).filter(Boolean))].sort();
+  const models = [...new Set(vehicles.map((v) => v.model).filter(Boolean))].sort();
+  const generations = [...new Set(vehicles.map((v) => v.generation || v.chassis_code).filter(Boolean))].sort();
+  const brandOptions = document.getElementById("fitmentBrandOptions");
+  const modelOptions = document.getElementById("fitmentModelOptions");
+  const generationOptions = document.getElementById("fitmentGenerationOptions");
+  if (brandOptions) brandOptions.innerHTML = brands.map((x) => `<option value="${esc(x)}"></option>`).join("");
+  if (modelOptions) modelOptions.innerHTML = models.map((x) => `<option value="${esc(x)}"></option>`).join("");
+  if (generationOptions) generationOptions.innerHTML = generations.map((x) => `<option value="${esc(x)}"></option>`).join("");
+}
+
+function renderFitments(detail) {
+  renderFitmentOptions(detail);
+  const form = document.getElementById("fitmentForm");
+  if (form) {
+    form.elements.asin.value = detail.asin;
+    form.reset();
+    form.elements.asin.value = detail.asin;
+  }
+  const fitmentTable = document.getElementById("fitmentTable");
+  if (fitmentTable) fitmentTable.innerHTML = table(detail.fitments || [], [
+    { key: "vehicle_image_url", label: "vehicle_image_url", render: (r) => vehicleImageThumb(r.vehicle_image_url) },
+    { key: "vehicle_brand", label: "品牌" },
+    { key: "vehicle_model", label: "车型", render: (r) => r.vehicle_id ? linkButton(r.vehicle_model || fitmentVehicleLabel(r), "open-linked-vehicle", { "data-vehicle-id": r.vehicle_id }) : esc(r.vehicle_model || "") },
+    { key: "vehicle_generation", label: "代际" },
+    { key: "vehicle_chassis_code", label: "底盘" },
+    { key: "year_range", label: "年份" },
+    { key: "vehicle_engine_code", label: "vehicle_engine_code" },
+    { key: "trim", label: "Trim" },
+    { key: "fitment_confidence", label: "fitment_confidence" },
+    { key: "fitment_source", label: "来源" },
+    { key: "verified_status", label: "verified_status" },
+    { key: "fitment_note", label: "备注", render: (r) => clippedText(r.fitment_note, 56) },
+    { key: "_fitment_delete", label: "操作", render: (r) => `<button class="danger" data-action="delete-fitment" data-fitment-id="${esc(r.id)}">删除</button>` },
+  ]);
+  document.querySelectorAll('[data-action="delete-fitment"]').forEach((btn) => {
+    btn.addEventListener("click", () => deleteFitment(btn.dataset.fitmentId));
+  });
+  document.querySelectorAll('[data-action="open-linked-vehicle"]').forEach((btn) => {
+    btn.addEventListener("click", () => openVehicleLibraryFromProduct(btn.dataset.vehicleId));
+  });
+}
+
+function renderPlatformFitments(detail) {
+  renderPlatformSelects(detail);
+  const form = document.getElementById("platformFitmentForm");
+  if (form) {
+    form.reset();
+    form.elements.asin.value = detail.asin || "";
+  }
+  document.getElementById("platformFitmentCreatePane")?.classList.add("hidden");
+  document.getElementById("platformFitmentSelectPane")?.classList.remove("hidden");
+  renderSelectedPlatformSummary(detail);
+  const rows = detail.platform_fitments || [];
+  document.getElementById("platformFitmentTable").innerHTML = table(rows, [
+    { key: "linked_platform_type", label: "平台子分类" },
+    { key: "platform_label", label: "平台名称", render: (r) => r.is_registered_platform && r.platform_id ? linkButton(r.platform_label || r.platform_name, "open-linked-platform", { "data-platform-id": r.platform_id }) : `<span class="mutedRef">${esc(r.platform_label || r.platform_name)}</span>` },
+    { key: "manufacturer", label: "厂商" },
+    { key: "platform_family", label: "platform_family" },
+    { key: "platform_codes", label: "平台代号" },
+    { key: "system_type", label: "系统类型" },
+    { key: "year_range", label: "年份" },
+    { key: "fitment_confidence", label: "fitment_confidence" },
+    { key: "fitment_source", label: "来源" },
+    { key: "verified_status", label: "verified_status" },
+    { key: "fitment_note", label: "备注", render: (r) => clippedText(r.fitment_note, 48) },
+    { key: "_platform_fitment_delete", label: "操作", render: (r) => `<button class="danger" data-action="delete-platform-fitment" data-platform-fitment-id="${esc(r.id)}">删除</button>` },
+  ]);
+  document.querySelectorAll('[data-action="delete-platform-fitment"]').forEach((btn) => {
+    btn.addEventListener("click", () => deletePlatformFitment(btn.dataset.platformFitmentId));
+  });
+  document.querySelectorAll('[data-action="open-linked-platform"]').forEach((btn) => {
+    btn.addEventListener("click", () => openPlatformLibraryFromProduct(btn.dataset.platformId));
+  });
+}
+
+function openHistoryDetailModal(title, hint, rows, columns) {
+  const modal = document.getElementById("historyDetailModal");
+  const titleEl = document.getElementById("historyDetailModalTitle");
+  const hintEl = document.getElementById("historyDetailModalHint");
+  const bodyEl = document.getElementById("historyDetailModalBody");
+  if (!modal || !titleEl || !hintEl || !bodyEl) return;
+  titleEl.textContent = title;
+  hintEl.textContent = hint || "";
+  bodyEl.innerHTML = table(rows || [], columns || []);
+  modal.classList.remove("hidden");
+}
+
+function normalizeMonthKey(value) {
+  const text = String(value || "").trim();
+  const match = text.match(/^(20\d{2}|19\d{2})[-/.年]\s*(1[0-2]|0?[1-9])(?:\D|$)/);
+  if (!match || !match[2]) return "";
+  return `${match[1]}-${String(match[2]).padStart(2, "0")}`;
+}
+
+function monthlySalesTrendRows(rows) {
+  const byMonth = new Map();
+  (rows || []).forEach((row) => {
+    const month = normalizeMonthKey(row.period);
+    if (!month) return;
+    const units = Number(row.units || 0);
+    const revenue = Number(row.revenue || 0);
+    const current = byMonth.get(month) || { period: month, units: 0, revenue: 0, source_count: 0 };
+    current.units = Math.max(Number(current.units || 0), Number.isFinite(units) ? units : 0);
+    current.revenue = Math.max(Number(current.revenue || 0), Number.isFinite(revenue) ? revenue : 0);
+    current.source_count += 1;
+    byMonth.set(month, current);
+  });
+  return [...byMonth.values()].sort((a, b) => a.period.localeCompare(b.period));
+}
+
 function renderProductDetail(detail) {
+  state.current_product_detail = detail;
+  pendingFitmentVehicleIds = new Set();
+  clearModalVehicleForm();
   fillProductEditForm(detail);
+  renderFitments(detail);
+  renderPlatformFitments(detail);
   const base = detail.library || {};
   const latestText = (detail.text_entries || [])[0] || {};
   const profit = [{ ...base, ...latestText }];
@@ -1063,78 +2184,104 @@ function renderProductDetail(detail) {
     { key: "days_live", label: "\u4e0a\u67b6\u5929\u6570" },
     { key: "total_keywords", label: "\u5173\u952e\u8bcd\u6570" },
   ]);
-  const forecast = detail.forecast || { rows: [] };
-  document.getElementById("detailForecastSummary").innerHTML = table([forecast], [
-    { key: "history_months", label: "历史月份数" },
-    { key: "price", label: "预测价格" },
-    { key: "unit_profit", label: "预测单件利润" },
-    { key: "total_forecast_units", label: "未来12月销量" },
-    { key: "total_forecast_gmv", label: "未来12月GMV" },
-    { key: "total_forecast_profit", label: "未来12月利润" },
-    { key: "method", label: "模型" },
-  ]);
-  document.getElementById("detailForecastChart").innerHTML = buildForecastSvg(forecast.rows || []) + table(forecast.rows || [], [
-    { key: "period", label: "月份" },
-    { key: "forecast_units", label: "预测销量" },
-    { key: "forecast_gmv", label: "预测GMV" },
-    { key: "forecast_profit", label: "预测利润" },
-  ]);
   document.getElementById("detailManual").innerHTML = table(detail.manual || [], [
-    { key: "product_name", label: "自定义名称" },
+    { key: "product_name", label: "product_name" },
     { key: "modification_lane", label: "改装赛道" },
     { key: "vehicle_fitment", label: "适配车型" },
-    { key: "self_score", label: "主观分" },
+    { key: "self_score", label: "self_score" },
     { key: "notes", label: "备注" },
     { key: "created_at", label: "时间" },
   ]);
   document.getElementById("detailCategories").innerHTML = table(detail.categories || [], [
-    { key: "category_name", label: "品类" },
+    { key: "category_name", label: "品类名称" },
     { key: "category_name_en", label: "英文品类" },
-    { key: "category_opportunity_score", label: "品类机会分" },
-    { key: "category_status", label: "品类状态" },
+    { key: "category_opportunity_score", label: "category_opportunity_score" },
+    { key: "category_status", label: "category_status" },
     { key: "match_type", label: "关联方式" },
-    { key: "match_keyword", label: "匹配关键词" },
+    { key: "match_keyword", label: "match_keyword" },
     { key: "ranking", label: "报告排名" },
-    { key: "sales_proportion", label: "品类销量占比" },
-    { key: "revenue_proportion", label: "品类销售额占比" },
-    { key: "_category_link", label: "跳转", render: (r) => `<button data-action="category-detail" data-category-id="${esc(r.category_id)}">看品类</button>` },
+    { key: "sales_proportion", label: "sales_proportion" },
+    { key: "revenue_proportion", label: "销售额占比" },
+    { key: "_category_link", label: "跳转", render: (r) => `<button data-action="category-detail" data-category-id="${esc(r.category_id)}">查看品类</button>` },
   ]);
   document.querySelectorAll('#detailCategories [data-action="category-detail"]').forEach((btn) => {
     btn.addEventListener("click", () => openCategoryDetail(btn.dataset.categoryId));
   });
-  document.getElementById("detailTextEntries").innerHTML = table(detail.text_entries || [], [
-    { key: "title", label: "标题" },
-    { key: "brand", label: "品牌" },
-    { key: "fulfillment", label: "配送" },
-    { key: "price", label: "价格" },
-    { key: "monthly_sales", label: "月销量" },
-    { key: "monthly_revenue", label: "月销售额" },
-    { key: "fba_fees", label: "FBA费用" },
-    { key: "gross_margin", label: "毛利率%" },
-    { key: "fitment_years", label: "年份" },
-    { key: "fitment_models", label: "车型" },
-    { key: "replace_part_numbers", label: "替换编号" },
-  ]);
   document.getElementById("detailCoreData").innerHTML = table(detail.core_data || [], [
     { key: "source_type", label: "证据来源", render: (r) => esc(evidenceSourceName(r.source_type)) },
     { key: "monthly_sales", label: "月销量" },
     { key: "monthly_revenue", label: "月销售额" },
     { key: "price", label: "价格" },
-    { key: "traffic_keywords", label: "流量词" },
+    { key: "traffic_keywords", label: "traffic_keywords" },
     { key: "created_at", label: "时间" },
   ]);
-  document.getElementById("detailSales").innerHTML = table(detail.sales || [], [
-    { key: "period", label: "周期" },
-    { key: "units", label: "销量" },
-    { key: "revenue", label: "销售额" },
-    { key: "source_file", label: "来源文件" },
-  ]);
-  document.getElementById("detailBsr").innerHTML = table(detail.bsr || [], [
-    { key: "observed_at", label: "日期" },
-    { key: "bsr_automotive", label: "大类BSR" },
-    { key: "bsr_subcategory", label: "小类BSR" },
-    { key: "source_file", label: "来源文件" },
-  ]);
+  const salesTrendSource = (detail.sales_trend && detail.sales_trend.length) ? detail.sales_trend : (detail.sales || []);
+  const bsrTrendSource = (detail.bsr_trend && detail.bsr_trend.length) ? detail.bsr_trend : (detail.bsr || []);
+  const salesTrendRows = monthlySalesTrendRows(salesTrendSource);
+  const bsrTrendRows = bsrTrendSource.map((row) => ({
+    ...row,
+    bsr_display: row.bsr_display || row.bsr_subcategory || row.bsr_automotive,
+  })).slice().sort((a, b) => String(a.observed_at || "").localeCompare(String(b.observed_at || "")));
+  const salesSeries = [{ name: detail.asin, rows: salesTrendRows }];
+  const bsrSeries = [{ name: detail.asin, rows: bsrTrendRows }];
+  const hasSalesHistory = salesTrendRows.some((row) => Number(row.units || 0) > 0 || Number(row.revenue || 0) > 0);
+  document.getElementById("detailSales").innerHTML = `
+    <div class="chartGrid">
+      ${chartCard("销量波动", buildSeriesSvg(salesSeries, "period", "units", { label: "销量", monthOnlyTicks: true }))}
+      ${chartCard("销售额波动", buildBarSvg(salesSeries, "period", "revenue", { colorByYear: true, monthOnlyTicks: true, caption: "按月份聚合；同月多次导入只显示一个月度值，颜色区分年份。" }))}
+    </div>
+    <div class="historyActions">
+      <button type="button" class="secondary" data-action="open-sales-history">查看销量周期明细</button>
+      <span class="hint compactHint">${esc((detail.sales || []).length)} 条记录</span>
+    </div>
+  `;
+  const forecast = detail.forecast || { rows: [] };
+  if (hasSalesHistory) {
+    document.getElementById("detailForecastSummary").innerHTML = table([forecast], [
+      { key: "history_months", label: "历史月数" },
+      { key: "price", label: "预测价格" },
+      { key: "unit_profit", label: "预测单件利润" },
+      { key: "total_forecast_units", label: "未来12个月销量" },
+      { key: "total_forecast_gmv", label: "未来12个月GMV" },
+      { key: "total_forecast_profit", label: "未来12个月利润" },
+    ]);
+    document.getElementById("detailForecastChart").innerHTML = buildForecastSvg(forecast.rows || []);
+  } else {
+    document.getElementById("detailForecastSummary").innerHTML = '<div class="empty">暂无销量历史，无法形成有效预测。</div>';
+    document.getElementById("detailForecastChart").innerHTML = '<div class="empty">请先导入销量历史，再查看未来预测。</div>';
+  }
+  document.getElementById("detailBsr").innerHTML = `
+    <div class="chartGrid">
+      ${chartCard("BSR波动", buildSeriesSvg(bsrSeries, "observed_at", "bsr_display", { bsr: true, label: "BSR" }))}
+    </div>
+    <div class="historyActions">
+      <button type="button" class="secondary" data-action="open-bsr-history">查看 BSR 明细</button>
+      <span class="hint compactHint">${esc((detail.bsr || []).length)} 条记录</span>
+    </div>
+  `;
+  document.querySelector('[data-action="open-sales-history"]')?.addEventListener("click", () => openHistoryDetailModal(
+    "销量周期明细",
+    "导入的单个 ASIN 销量/销售额历史记录。",
+    detail.sales || [],
+    [
+      { key: "period", label: "周期" },
+      { key: "units", label: "销量" },
+      { key: "revenue", label: "销售额" },
+      { key: "granularity", label: "粒度" },
+      { key: "source_file", label: "来源文件" },
+    ],
+  ));
+  document.querySelector('[data-action="open-bsr-history"]')?.addEventListener("click", () => openHistoryDetailModal(
+    "BSR 历史明细",
+    "导入的单个 ASIN BSR 历史记录。",
+    detail.bsr || [],
+    [
+      { key: "observed_at", label: "观察时间" },
+      { key: "bsr_automotive", label: "大类BSR" },
+      { key: "bsr_subcategory", label: "小类BSR" },
+      { key: "source_file", label: "来源文件" },
+    ],
+  ));
 }
 
 async function openProductDetail(asin) {
@@ -1165,14 +2312,14 @@ async function searchAnalysis() {
   document.getElementById("analysisCandidates").innerHTML = table(rows, [
     { key: "_pick", label: "选择" },
     { key: "asin", label: "ASIN" },
-    { key: "custom_name", label: "自定义名称" },
-    { key: "amazon_title", label: "Amazon标题/识别标题" },
+    { key: "custom_name", label: "custom_name" },
+    { key: "amazon_title", label: "Amazon标题" },
     { key: "brand", label: "品牌" },
-    { key: "modification_lane", label: "赛道" },
+    { key: "modification_lane", label: "改装赛道" },
     { key: "vehicle_fitment", label: "车型" },
     { key: "_actions", label: "操作" },
   ]);
-  document.getElementById("analysisSelectionSummary").textContent = rows.length ? `找到 ${rows.length} 个候选，勾选后点击“分析选中”。` : "没有找到候选。";
+  document.getElementById("analysisSelectionSummary").textContent = rows.length ? `Found ${rows.length} candidates.` : "No candidates found.";
   wireAnalyzeButtons();
 }
 
@@ -1182,7 +2329,7 @@ async function analyzeSelected() {
   const q = document.getElementById("analysisQuery").value.trim().toUpperCase();
   const direct = [...q.matchAll(/B0[A-Z0-9]{8}|[A-Z0-9]{10}/g)].map((m) => m[0]);
   if (direct.length) return analyzeAsins(direct);
-  alert("请先勾选候选 ASIN，或直接输入一个 ASIN。");
+  alert("Please complete the required field.");
 }
 
 async function analyzeAsins(asins) {
@@ -1210,16 +2357,16 @@ function renderAnalysisItems(items) {
   });
   document.getElementById("analysisSummary").innerHTML = table(rows, [
     { key: "asin", label: "ASIN" },
-    { key: "category_name", label: "关联品类" },
+    { key: "category_name", label: "品类名称" },
     { key: "category_name_en", label: "英文品类" },
     { key: "category_rank", label: "品类排名" },
-    { key: "category_sales_proportion", label: "品类销量占比" },
+    { key: "category_sales_proportion", label: "category_sales_proportion" },
     { key: "category_revenue_proportion", label: "品类销售额占比" },
     { key: "category_match_type", label: "关联方式" },
     { key: "opportunity_score", label: "\u603b\u5206" },
-    { key: "title", label: "\u4ea7\u54c1" },
-    { key: "monthly_sales", label: "\u6708\u9500\u91cf" },
-    { key: "monthly_revenue", label: "\u6708\u9500\u552e\u989d" },
+    { key: "title", label: "标题" },
+    { key: "monthly_sales", label: "月销量" },
+    { key: "monthly_revenue", label: "月销售额" },
     { key: "price", label: "\u552e\u4ef7" },
     { key: "true_profit_per_unit_est", label: "\u5355\u4ef6\u5229\u6da6\u4f30\u7b97" },
     { key: "true_margin_est", label: "\u771f\u5b9e\u5229\u6da6\u7387%" },
@@ -1293,9 +2440,9 @@ function renderScorePreview() {
   host.innerHTML = table((state.ranking || []).slice(0, 30), [
     { key: "opportunity_score", label: "总分" },
     { key: "asin", label: "ASIN" },
-    { key: "custom_name", label: "自定义名称" },
+    { key: "custom_name", label: "custom_name" },
     { key: "brand", label: "品牌" },
-    { key: "demand_score", label: "销量" },
+    { key: "demand_score", label: "demand_score" },
     { key: "revenue_score", label: "销售额" },
     { key: "bsr_score", label: "BSR" },
     { key: "profit_score", label: "利润" },
@@ -1303,7 +2450,7 @@ function renderScorePreview() {
     { key: "seller_competition_score", label: "卖家竞争" },
     { key: "fitment_score", label: "车型适配" },
     { key: "lane_score", label: "赛道" },
-    { key: "keyword_score", label: "关键词" },
+    { key: "keyword_score", label: "keyword_score" },
     { key: "manual_score", label: "人工" },
   ]);
 }
@@ -1315,25 +2462,103 @@ function renderScoreHistory() {
     { key: "rank_no", label: "排名" },
     { key: "asin", label: "ASIN" },
     { key: "opportunity_score", label: "总分" },
-    { key: "profit_score", label: "利润分" },
-    { key: "seller_competition_score", label: "卖家竞争分" },
+    { key: "profit_score", label: "profit_score" },
+    { key: "seller_competition_score", label: "seller_competition_score" },
     { key: "keyword_score", label: "关键词分" },
     { key: "notes", label: "备注" },
   ]);
 }
 
-async function deleteAsin() {
-  const asin = document.getElementById("deleteAsinInput").value.trim().toUpperCase();
-  if (!asin) return alert("请输入 ASIN。");
-  if (!confirm(`这是不可逆操作。确认准备删除 ${asin} 的全部关联数据吗？`)) return;
-  const phrase = prompt(`请再次输入：删除 ${asin}`);
-  if (phrase !== `删除 ${asin}`) return alert("确认短语不匹配，已取消删除。");
+async function deleteAsin(targetAsin = "") {
+  const asin = String(targetAsin || document.getElementById("deleteAsinInput")?.value || "").trim().toUpperCase();
+  if (!asin) return alert("Please complete the required field.");
+  if (!confirm(`Delete all related data for ${asin}?`)) return;
   const data = await api(`/api/asin/${encodeURIComponent(asin)}`, { method: "DELETE" });
-  alert(`已删除 ${asin}: ${JSON.stringify(data.deleted)}`);
+  alert(`Deleted ${asin}: ${JSON.stringify(data.deleted)}`);
   await loadDashboard();
+  showTab("manual");
 }
 
+hoistModals();
 document.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => showTab(button.dataset.tab)));
+document.addEventListener("click", (event) => {
+  const platformSelectBtn = event.target.closest('[data-action="select-platform"]');
+  if (platformSelectBtn) {
+    event.preventDefault();
+    selectPlatform(platformSelectBtn.dataset.platformKey || "");
+    return;
+  }
+  const platformEditBtn = event.target.closest('[data-action="edit-platform"]');
+  if (platformEditBtn) {
+    event.preventDefault();
+    openPlatformModal(platformEditBtn.dataset.platformId || "");
+    return;
+  }
+  const editBtn = event.target.closest('[data-action="edit-vehicle"]');
+  if (editBtn) {
+    event.preventDefault();
+    openVehicleEdit(editBtn.dataset.vehicleId);
+    return;
+  }
+  const productTypeBtn = event.target.closest('[data-action="product-category-filter"]');
+  if (productTypeBtn) {
+    event.preventDefault();
+    const category = productTypeBtn.dataset.category || "";
+    showTab("manual");
+    renderProductCategoryOptions();
+    const select = document.getElementById("productLibraryCategorySelect");
+    if (select) select.value = category;
+    renderProductLibrary();
+    return;
+  }
+  const browserCategory = event.target.closest("[data-browser-category]");
+  if (browserCategory) {
+    const mode = browserCategory.dataset.browserMode;
+    if (mode === "fitment") {
+      fitmentBrowserCategory = browserCategory.dataset.browserCategory || "全部";
+      fitmentBrowserMake = "";
+      renderFitmentOptions(state.current_product_detail || {});
+    } else {
+      vehicleBrowserCategory = browserCategory.dataset.browserCategory || "全部";
+      vehicleBrowserMake = "";
+      renderVehicleLibraryPicker();
+    }
+    return;
+  }
+  const browserMake = event.target.closest("[data-browser-make]");
+  if (browserMake) {
+    const mode = browserMake.dataset.browserMode;
+    if (mode === "fitment") {
+      fitmentBrowserMake = browserMake.dataset.browserMake || "";
+      renderFitmentOptions(state.current_product_detail || {});
+    } else {
+      vehicleBrowserMake = browserMake.dataset.browserMake || "";
+      renderVehicleLibraryPicker();
+    }
+    return;
+  }
+  const browserVehicle = event.target.closest("[data-browser-vehicle-key]");
+  if (browserVehicle) {
+    selectedVehicleKey = browserVehicle.dataset.browserVehicleKey || "";
+    const selected = buildVehicleLibraryRows().find((row) => row.key === selectedVehicleKey);
+    selectedVehicleMake = selected?.make || selectedVehicleMake;
+    document.getElementById("vehicleLibraryPickerModal").classList.add("hidden");
+    renderVehicleLibrary();
+  }
+});
+document.getElementById("btnToggleSidebar").addEventListener("click", () => {
+  document.body.classList.toggle("sidebarCollapsed");
+  document.body.classList.remove("sidebarPeek");
+  const collapsed = document.body.classList.contains("sidebarCollapsed");
+  document.getElementById("btnToggleSidebar").textContent = collapsed ? ">" : "<";
+  document.getElementById("btnToggleSidebar").title = collapsed ? "Show sidebar" : "Hide sidebar";
+});
+document.getElementById("sidebarHoverZone").addEventListener("mouseenter", () => {
+  if (document.body.classList.contains("sidebarCollapsed")) document.body.classList.add("sidebarPeek");
+});
+document.querySelector(".sidebar").addEventListener("mouseleave", () => {
+  if (document.body.classList.contains("sidebarCollapsed")) document.body.classList.remove("sidebarPeek");
+});
 document.getElementById("btnRefresh").addEventListener("click", loadDashboard);
 document.getElementById("btnRefreshCategories").addEventListener("click", loadCategories);
 document.getElementById("btnUploadCategory").addEventListener("click", uploadCategoryReport);
@@ -1350,14 +2575,16 @@ document.getElementById("btnClearProductLibraryFilter").addEventListener("click"
 document.getElementById("btnAnalysisSearch").addEventListener("click", searchAnalysis);
 document.getElementById("btnAnalyzeSelected").addEventListener("click", analyzeSelected);
 document.getElementById("analysisQuery").addEventListener("keydown", (event) => { if (event.key === "Enter") searchAnalysis(); });
-document.getElementById("btnDeleteAsin").addEventListener("click", deleteAsin);
+document.getElementById("btnDeleteCurrentAsin").addEventListener("click", () => {
+  const asin = String(state.current_product_detail?.asin || document.querySelector('#productEditForm [name="asin"]')?.value || "").trim().toUpperCase();
+  deleteAsin(asin);
+});
 
 document.getElementById("btnUpload").addEventListener("click", async () => {
   const input = document.getElementById("fileInput");
-  if (!input.files.length) return alert("请先选择文件或截图。");
+  if (!input.files.length) return alert("Please complete the required field.");
   const fd = new FormData();
   [...input.files].forEach((file) => fd.append("files", file));
-  fd.append("run_import", document.getElementById("runImport").checked ? "true" : "false");
   fd.append("run_ocr_images", document.getElementById("runOcr").checked ? "true" : "false");
   document.getElementById("uploadResult").textContent = "处理中，OCR 可能需要几十秒...";
   try {
@@ -1370,7 +2597,7 @@ document.getElementById("btnUpload").addEventListener("click", async () => {
 });
 
 document.getElementById("btnRebuild").addEventListener("click", async () => {
-  document.getElementById("uploadResult").textContent = "正在全量重建历史数据，文件多时会比较慢...";
+  document.getElementById("uploadResult").textContent = "正在全量重建历史数据，文件较多时会比较慢...";
   try {
     const data = await api("/api/rebuild?run_ocr_images=true", { method: "POST" });
     document.getElementById("uploadResult").textContent = JSON.stringify(data, null, 2);
@@ -1379,7 +2606,6 @@ document.getElementById("btnRebuild").addEventListener("click", async () => {
     document.getElementById("uploadResult").textContent = err.message;
   }
 });
-
 document.getElementById("btnProcessCacheFast").addEventListener("click", async () => {
   document.getElementById("uploadResult").textContent = "正在处理缓存 Excel/CSV，不重跑历史数据...";
   try {
@@ -1423,11 +2649,11 @@ document.getElementById("btnSaveScore").addEventListener("click", async () => {
 document.getElementById("btnBackToLibrary").addEventListener("click", () => showTab("manual"));
 document.getElementById("btnFetchAmazon").addEventListener("click", async () => {
   const asin = document.querySelector('#productEditForm [name="asin"]').value.trim().toUpperCase();
-  if (!asin) return alert("请先进入一个 ASIN 详情。");
+  if (!asin) return alert("Please complete the required field.");
   document.getElementById("productEditResult").textContent = "正在获取 Amazon US 基础信息...";
   try {
     const data = await api("/api/amazon-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ asin }) });
-    document.getElementById("productEditResult").textContent = data.warning || "已更新 Amazon 基础信息。";
+    document.getElementById("productEditResult").textContent = data.warning || "Unknown";
     await loadDashboard();
     await openProductDetail(asin);
   } catch (err) {
@@ -1440,10 +2666,10 @@ document.getElementById("productEditForm").addEventListener("submit", async (eve
   const form = event.currentTarget;
   const payload = Object.fromEntries(new FormData(form).entries());
   const asin = (payload.asin || "").trim().toUpperCase();
-  if (!asin) return alert("ASIN 不能为空。");
+  if (!asin) return alert("Please complete the required field.");
   try {
     const data = await api(`/api/product/${encodeURIComponent(asin)}/edit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    document.getElementById("productEditResult").textContent = "已保存修正。";
+    document.getElementById("productEditResult").textContent = "Saved.";
     await loadDashboard();
     await openProductDetail(asin);
   } catch (err) {
@@ -1451,11 +2677,302 @@ document.getElementById("productEditForm").addEventListener("submit", async (eve
   }
 });
 
+document.getElementById("btnOpenVehiclePicker")?.addEventListener("click", () => {
+  document.getElementById("fitmentCreatePane").classList.add("hidden");
+  document.getElementById("fitmentSelectPane").classList.remove("hidden");
+  document.getElementById("vehiclePickerModal").classList.remove("hidden");
+  renderFitmentOptions(state.current_product_detail || {});
+});
+
+document.getElementById("btnCloseVehiclePicker").addEventListener("click", () => {
+  document.getElementById("vehiclePickerModal").classList.add("hidden");
+});
+
+document.getElementById("btnOpenPlatformFitmentPicker").addEventListener("click", () => {
+  document.getElementById("platformFitmentCreatePane").classList.add("hidden");
+  document.getElementById("platformFitmentSelectPane").classList.remove("hidden");
+  document.getElementById("platformFitmentModal").classList.remove("hidden");
+  renderPlatformSelects(state.current_product_detail || {});
+});
+
+document.getElementById("btnAddUniversalPlatformFitment").addEventListener("click", async () => {
+  const asin = String(state.current_product_detail?.asin || document.querySelector('#productEditForm [name="asin"]')?.value || "").trim().toUpperCase();
+  if (!asin) return alert("Please complete the required field.");
+  try {
+    await api(`/api/product/${encodeURIComponent(asin)}/platform-fitments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        generic_fitment: true,
+        platform_type: "通用适配",
+        platform_name: "通用适配",
+        fitment_confidence: "Medium",
+        fitment_source: "Manual",
+        verified_status: "Checked",
+        fitment_note: "通用适配，不限定具体车型或平台。",
+      }),
+    });
+    await loadDashboard();
+    await openProductDetail(asin);
+  } catch (err) {
+    document.getElementById("productEditResult").textContent = err.message;
+  }
+});
+
+document.getElementById("btnClosePlatformFitmentPicker").addEventListener("click", () => {
+  document.getElementById("platformFitmentModal").classList.add("hidden");
+});
+
+document.getElementById("btnCloseHistoryDetailModal")?.addEventListener("click", () => {
+  document.getElementById("historyDetailModal")?.classList.add("hidden");
+});
+
+document.getElementById("btnOpenVehicleLibraryPicker").addEventListener("click", () => {
+  document.getElementById("vehicleLibraryPickerModal").classList.remove("hidden");
+  renderVehicleLibraryPicker();
+});
+
+document.getElementById("btnCloseVehicleLibraryPicker").addEventListener("click", () => {
+  document.getElementById("vehicleLibraryPickerModal").classList.add("hidden");
+});
+
+document.getElementById("vehicleLibraryPickerSearch").addEventListener("input", renderVehicleLibraryPicker);
+
+document.getElementById("btnCloseVehicleEdit").addEventListener("click", () => {
+  document.getElementById("vehicleEditModal").classList.add("hidden");
+});
+
+document.getElementById("vehicleEditForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  const vehicleId = payload.id;
+  if (!vehicleId) return;
+  try {
+    await api(`/api/vehicles/${encodeURIComponent(vehicleId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    document.getElementById("vehicleEditModal").classList.add("hidden");
+    await loadDashboard();
+    const asin = String(state.current_product_detail?.asin || "").trim().toUpperCase();
+    if (asin && !document.getElementById("tab-productDetail").classList.contains("hidden")) {
+      await openProductDetail(asin);
+    } else {
+      renderVehicleLibrary();
+    }
+    if (!document.getElementById("vehiclePickerModal").classList.contains("hidden")) {
+      renderFitmentOptions(state.current_product_detail || {});
+    }
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+document.getElementById("btnOpenPlatformCreateModal").addEventListener("click", () => {
+  openPlatformModal();
+});
+
+document.getElementById("btnClosePlatformCreateModal").addEventListener("click", () => {
+  document.getElementById("platformCreateModal").classList.add("hidden");
+});
+
+document.getElementById("btnAddPlatformVehicleRow").addEventListener("click", () => {
+  const previous = platformVehicleQuickRows[platformVehicleQuickRows.length - 1] || {};
+  platformVehicleQuickRows.push({ year_range: previous.year_range || "", brand: previous.brand || "Chevrolet", model: "" });
+  renderPlatformVehicleQuickRows();
+});
+
+document.getElementById("btnAddPlatformUrlRow")?.addEventListener("click", () => {
+  platformUrlRows.push({ url: "", label: "", notes: "" });
+  renderPlatformUrlRows();
+});
+
+document.getElementById("btnParsePlatformFitmentEvidence").addEventListener("click", () => {
+  const input = document.getElementById("platformFitmentEvidenceText");
+  const rows = parsePlatformFitmentEvidence(input?.value || "");
+  if (!rows.length) return alert("Please complete the required field.");
+  platformVehicleQuickRows = rows;
+  renderPlatformVehicleQuickRows();
+  document.getElementById("platformCreateResult").textContent = `Parsed ${rows.length} fitment rows.`;
+  document.getElementById("platformVehicleQuickRows")?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+document.getElementById("platformCreateForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  payload.vehicle_rows = platformVehicleRowsPayload();
+  payload.platform_urls = platformUrlRowsPayload();
+  payload.representative_vehicles = payload.vehicle_rows.map((row) => [row.year_range, row.brand, row.model].filter(Boolean).join(" ")).join(" | ");
+  if (!String(payload.platform_name || "").trim()) return alert("Please complete the required field.");
+  const platformId = String(payload.id || "").trim();
+  delete payload.id;
+  try {
+    const data = await api(platformId ? `/api/platforms/${encodeURIComponent(platformId)}` : "/api/platforms", {
+      method: platformId ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    document.getElementById("platformCreateResult").textContent = "Saved.";
+    form.reset();
+    platformVehicleQuickRows = [{ year_range: "", brand: "Chevrolet", model: "" }];
+    platformUrlRows = [{ url: "", label: "", notes: "" }];
+    renderPlatformVehicleQuickRows();
+    renderPlatformUrlRows();
+    document.getElementById("platformCreateModal").classList.add("hidden");
+    await loadDashboard();
+    if (data.platform?.id) selectedPlatformKey = `platform_${data.platform.id}`;
+    showTab("platforms");
+    renderPlatformLibrary();
+    document.getElementById("platformDetailView")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    document.getElementById("platformCreateResult").textContent = err.message;
+  }
+});
+
+document.getElementById("fitmentCategorySelect").addEventListener("change", (event) => {
+  fitmentBrowserCategory = event.currentTarget.value || "全部";
+  fitmentBrowserMake = "";
+  fitmentCascadeVehicleId = "";
+  renderFitmentOptions(state.current_product_detail || {});
+});
+
+document.getElementById("fitmentMakeSelect").addEventListener("change", (event) => {
+  fitmentBrowserMake = event.currentTarget.value || "";
+  fitmentCascadeVehicleId = "";
+  renderFitmentOptions(state.current_product_detail || {});
+});
+
+document.getElementById("fitmentModelSelect").addEventListener("change", (event) => {
+  fitmentCascadeVehicleId = event.currentTarget.value || "";
+  renderFitmentOptions(state.current_product_detail || {});
+});
+
+document.getElementById("btnShowCreateVehiclePane").addEventListener("click", () => {
+  pendingFitmentVehicleIds = new Set();
+  document.getElementById("fitmentSelectPane").classList.add("hidden");
+  document.getElementById("fitmentCreatePane").classList.remove("hidden");
+  renderSelectedVehicleSummary();
+});
+
+document.getElementById("btnBackToVehicleSelectPane").addEventListener("click", () => {
+  clearModalVehicleForm();
+  document.getElementById("fitmentCreatePane").classList.add("hidden");
+  document.getElementById("fitmentSelectPane").classList.remove("hidden");
+  renderFitmentOptions(state.current_product_detail || {});
+});
+
+document.getElementById("btnShowCreatePlatformFitmentPane").addEventListener("click", () => {
+  document.getElementById("platformFitmentSelectPane").classList.add("hidden");
+  document.getElementById("platformFitmentCreatePane").classList.remove("hidden");
+  const select = document.getElementById("asinPlatformSelect");
+  if (select) select.value = "";
+  renderSelectedPlatformSummary(state.current_product_detail || {});
+});
+
+document.getElementById("btnBackToPlatformFitmentSelectPane").addEventListener("click", () => {
+  document.getElementById("platformFitmentCreatePane").classList.add("hidden");
+  document.getElementById("platformFitmentSelectPane").classList.remove("hidden");
+  renderSelectedPlatformSummary(state.current_product_detail || {});
+});
+
+document.getElementById("asinPlatformSelect").addEventListener("change", () => {
+  renderSelectedPlatformSummary(state.current_product_detail || {});
+});
+
+["modalVehicleBrand", "modalVehicleModel", "modalVehicleGeneration", "modalVehicleChassis", "modalVehicleYearRange", "modalVehicleEngine", "modalVehicleImageUrl"].forEach((id) => {
+  document.getElementById(id).addEventListener("input", () => {
+    syncModalVehicleToForm();
+    renderSelectedVehicleSummary();
+  });
+});
+
+document.getElementById("fitmentForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const asin = (form.elements.asin.value || "").trim().toUpperCase();
+  if (!asin) return alert("Please complete the required field.");
+  const payload = Object.fromEntries(new FormData(form).entries());
+  syncModalVehicleToForm();
+  Object.assign(payload, modalVehiclePayload());
+  payload.vehicle_ids = selectedFitmentVehicleIds();
+  if (!payload.vehicle_ids.length && (!(payload.brand || "").trim() || !(payload.model || "").trim())) {
+    return alert("Please complete the required field.");
+  }
+  try {
+    await api(`/api/product/${encodeURIComponent(asin)}/fitments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    pendingFitmentVehicleIds = new Set();
+    clearModalVehicleForm();
+    await loadDashboard();
+    await openProductDetail(asin);
+    document.getElementById("vehiclePickerModal").classList.add("hidden");
+  } catch (err) {
+    document.getElementById("productEditResult").textContent = err.message;
+  }
+});
+
+document.getElementById("platformFitmentForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  const asin = String(payload.asin || "").trim().toUpperCase();
+  if (!asin) return alert("Please complete the required field.");
+  if (!String(payload.platform_id || "").trim() && !String(payload.platform_name || "").trim()) {
+    return alert("Please complete the required field.");
+  }
+  try {
+    await api(`/api/product/${encodeURIComponent(asin)}/platform-fitments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await loadDashboard();
+    await openProductDetail(asin);
+    document.getElementById("platformFitmentModal").classList.add("hidden");
+  } catch (err) {
+    document.getElementById("productEditResult").textContent = err.message;
+  }
+});
+
+async function deleteFitment(fitmentId) {
+  const detail = state.current_product_detail || {};
+  const asin = String(detail.asin || "").trim().toUpperCase();
+  if (!asin || !fitmentId) return;
+  if (!confirm("Delete this fitment?")) return;
+  try {
+    await api(`/api/product/${encodeURIComponent(asin)}/fitments/${encodeURIComponent(fitmentId)}`, { method: "DELETE" });
+    await loadDashboard();
+    await openProductDetail(asin);
+  } catch (err) {
+    document.getElementById("productEditResult").textContent = err.message;
+  }
+}
+
+async function deletePlatformFitment(fitmentId) {
+  const detail = state.current_product_detail || {};
+  const asin = String(detail.asin || "").trim().toUpperCase();
+  if (!asin || !fitmentId) return;
+  if (!confirm("Delete this fitment?")) return;
+  try {
+    await api(`/api/product/${encodeURIComponent(asin)}/platform-fitments/${encodeURIComponent(fitmentId)}`, { method: "DELETE" });
+    await loadDashboard();
+    await openProductDetail(asin);
+  } catch (err) {
+    document.getElementById("productEditResult").textContent = err.message;
+  }
+}
+
 document.getElementById("amazonUrlForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const payload = Object.fromEntries(new FormData(form).entries());
-  document.getElementById("amazonUrlResult").textContent = "正在保存网址并尝试读取公开字段...";
+  document.getElementById("amazonUrlResult").textContent = "正在获取 Amazon US 基础信息...";
   try {
     const data = await api("/api/amazon-url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     document.getElementById("amazonUrlResult").textContent = JSON.stringify(data, null, 2);
@@ -1472,7 +2989,7 @@ document.getElementById("manualForm").addEventListener("submit", async (event) =
   const payload = Object.fromEntries(new FormData(form).entries());
   try {
     const result = await api("/api/manual", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    document.getElementById("manualResult").textContent = result.message || "已保存。";
+    document.getElementById("manualResult").textContent = result.message || "Unknown";
     form.reset();
     await loadDashboard();
     showTab("manual");
@@ -1490,7 +3007,6 @@ document.getElementById("textEntryForm").addEventListener("submit", async (event
     document.getElementById("textEntryResult").textContent = JSON.stringify(data.parsed, null, 2);
     form.reset();
     await loadDashboard();
-    showTab("upload");
   } catch (err) {
     document.getElementById("textEntryResult").textContent = err.message;
   }
@@ -1503,5 +3019,5 @@ document.getElementById("btnExport").addEventListener("click", async () => {
 });
 
 loadDashboard().catch((err) => {
-  document.getElementById("status").textContent = `连接失败：${err.message}`;
+  document.getElementById("status").textContent = `加载失败：${err.message}`;
 });

@@ -12,6 +12,67 @@ body {
   background: #172033;
   color: #fff;
   padding: 18px 12px;
+  transition: transform 0.18s ease;
+  z-index: 20;
+}
+.sidebarHoverZone {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 14px;
+  z-index: 18;
+  background: transparent;
+}
+.sidebarCollapsed.sidebarPeek .sidebar {
+  transform: translateX(0);
+}
+.sidebarCollapsed.sidebarPeek main {
+  margin-left: 196px;
+}
+.sidebarCollapsed.sidebarPeek .sidebarToggle {
+  left: 154px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.72);
+  border-color: rgba(226, 232, 240, 0.12);
+}
+.sidebarToggle {
+  position: fixed;
+  top: 14px;
+  left: 154px;
+  width: 28px;
+  height: 34px;
+  border-radius: 14px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(226, 232, 240, 0.72);
+  border: 1px solid rgba(226, 232, 240, 0.12);
+  font-size: 21px;
+  line-height: 1;
+  font-weight: 500;
+  box-shadow: none;
+  transition: left 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  z-index: 30;
+}
+.sidebarToggle:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-color: rgba(226, 232, 240, 0.24);
+}
+.sidebarCollapsed .sidebarToggle {
+  left: 0;
+  top: 48%;
+  width: 18px;
+  height: 54px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.035);
+  color: rgba(71, 85, 105, 0.34);
+  border-color: transparent;
+}
+.sidebarCollapsed .sidebarToggle:hover {
+  background: rgba(15, 23, 42, 0.08);
+  color: rgba(15, 23, 42, 0.62);
+}
+.sidebarCollapsed .sidebar {
+  transform: translateX(-196px);
 }
 .brand {
   font-size: 21px;
@@ -38,6 +99,10 @@ body {
 main {
   margin-left: 196px;
   padding: 24px;
+  transition: margin-left 0.18s ease;
+}
+.sidebarCollapsed main {
+  margin-left: 0;
 }
 .topbar {
   display: flex;
@@ -210,6 +275,310 @@ button.secondary:hover {
 .noteBox p {
   margin-top: 6px;
 }
+.vehicleJumpBar {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(320px, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.vehicleJumpBar label {
+  display: grid;
+  gap: 6px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+.vehicleDetailPane {
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #fff;
+  min-height: 340px;
+  overflow: hidden;
+}
+.platformLibraryBlock {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #dbe3ef;
+}
+.platformDetailPane {
+  min-width: 0;
+}
+.platformExplorer {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.72fr) minmax(520px, 1.5fr);
+  gap: 14px;
+  align-items: start;
+}
+.platformMenuPane {
+  min-width: 0;
+}
+.mutedRef {
+  color: #94a3b8;
+  font-style: italic;
+}
+.productThumb {
+  width: 44px;
+  height: 44px;
+}
+.platformGroup {
+  margin-bottom: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.platformGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+.platformGroupHeader h3 {
+  margin: 0;
+}
+.platformGroupHeader span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.platformNameBtn {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #0f172a;
+  text-align: left;
+}
+.platformNameBtn:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.textLinkBtn {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #2563eb;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+.textLinkBtn:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+  background: transparent;
+}
+.detailBackBtn {
+  margin-bottom: 12px;
+}
+.platformNameBtn strong {
+  font-size: 13px;
+}
+.platformNameBtn span {
+  color: #64748b;
+  font-size: 12px;
+}
+.platformNameBtn em {
+  color: #94a3b8;
+  font-size: 12px;
+  font-style: normal;
+}
+.platformMenuList {
+  display: grid;
+}
+.platformDetailHeader {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+}
+.platformIdentity h3 {
+  margin-top: 0;
+}
+.platformIntro {
+  max-width: 880px;
+}
+.platformDetailSection {
+  margin-top: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.platformDetailSection summary {
+  cursor: pointer;
+  padding: 12px 14px;
+  background: #f8fafc;
+  font-weight: 800;
+  color: #334155;
+}
+.platformDetailSection summary span {
+  margin-left: 8px;
+  color: #64748b;
+  font-size: 12px;
+}
+.compactPlatformHeader {
+  margin-bottom: 10px;
+}
+.platformVehicleQuickRows {
+  display: grid;
+  gap: 8px;
+}
+.platformEvidenceParser {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+.platformEvidenceParser label {
+  display: grid;
+  gap: 6px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+.platformEvidenceParser textarea {
+  min-height: 110px;
+}
+.platformEvidenceParser button {
+  width: 132px;
+}
+.platformVehicleQuickHeader,
+.platformVehicleQuickRow {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.6fr) minmax(130px, 0.7fr) minmax(220px, 1.4fr) 82px;
+  gap: 8px;
+  align-items: center;
+}
+.platformVehicleQuickHeader {
+  color: #475569;
+  font-size: 12px;
+  font-weight: 800;
+}
+.platformVehicleQuickRow button {
+  width: 82px;
+}
+.paneTitle {
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  font-weight: 700;
+  color: #334155;
+}
+.stackList {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  max-height: 620px;
+  overflow: auto;
+}
+.vehicleListItem {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  padding: 9px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2937;
+  text-align: left;
+}
+.vehicleListItem:hover,
+.vehicleListItem.active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+.vehicleListItem span {
+  color: #64748b;
+  font-size: 12px;
+}
+.vehicleDetailPane {
+  padding: 14px;
+  overflow: auto;
+}
+.vehicleDetailHeader {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(320px, 0.9fr);
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+.vehicleDetailHeader h3 {
+  margin: 0 0 6px;
+}
+.vehicleIdentity {
+  min-width: 0;
+}
+.vehicleIdentity.hasImage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.vehicleIdentity.hasImage h3,
+.vehicleIdentity.hasImage p {
+  grid-column: 2;
+}
+.vehicleIdentity.hasImage .vehicleThumb {
+  grid-row: 1 / span 2;
+}
+.vehicleThumb {
+  width: 86px;
+  height: 58px;
+  object-fit: cover;
+  border: 1px solid #dbe3ef;
+  border-radius: 6px;
+  background: #f8fafc;
+  display: block;
+}
+.vehicleStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(74px, 1fr));
+  gap: 8px;
+}
+.vehicleStats div {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 9px;
+}
+.vehicleStats strong,
+.vehicleStats span {
+  display: block;
+}
+.vehicleStats strong {
+  color: #1d4ed8;
+  font-size: 18px;
+}
+.vehicleStats span {
+  color: #64748b;
+  font-size: 12px;
+}
+.detailEmpty {
+  color: #64748b;
+  padding: 22px;
+}
 .hint {
   margin-bottom: 14px;
   line-height: 1.6;
@@ -332,6 +701,25 @@ button.danger {
 }
 button.danger:hover {
   background: #b91c1c;
+}
+.iosDangerZone {
+  margin-top: 22px;
+  padding: 14px 0 4px;
+  border-top: 1px solid #e2e8f0;
+  text-align: center;
+}
+.iosDangerZone button {
+  width: min(420px, 100%);
+  height: 44px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  font-weight: 700;
+}
+.iosDangerZone button:hover {
+  background: #fef2f2;
+  color: #b91c1c;
 }
 .rowActions {
   white-space: nowrap;
@@ -527,14 +915,23 @@ button.danger:hover {
 }
 .asinWithThumb {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
   justify-items: start;
-  width: 160px;
-  min-width: 160px;
+  width: 148px;
+  min-width: 148px;
+}
+.asinWithThumb .imageThumb {
+  grid-row: 1 / span 2;
+  width: 64px;
+  height: 64px;
+  max-width: 64px;
+  max-height: 64px;
 }
 .asinWithThumb span {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
   color: #0f172a;
 }
@@ -584,10 +981,293 @@ button.danger:hover {
 .detailForm {
   max-width: 1180px;
 }
+.detailForm label,
+.fitmentForm label,
+.modalVehicleForm label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+.detailForm label span,
+.fitmentForm label span,
+.modalVehicleForm label span {
+  line-height: 1.25;
+}
+.detailForm input,
+.detailForm textarea,
+.fitmentForm input,
+.fitmentForm textarea,
+.fitmentForm select,
+.modalVehicleForm input {
+  font-weight: 400;
+}
+.wideField {
+  grid-column: 1 / -1;
+}
+.fitmentSection {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.compactHeader {
+  margin-bottom: 8px;
+}
+.fitmentForm {
+  max-width: none;
+  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  margin-bottom: 12px;
+}
+.vehiclePickerModal > .fitmentForm {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-bottom: 0;
+}
+.vehiclePickerModal > .fitmentForm > input[type="hidden"] {
+  display: none;
+}
+.vehiclePickerModal > .fitmentForm .modalSubsection,
+.vehiclePickerModal > .fitmentForm .modalActions,
+.vehiclePickerModal > .fitmentForm #fitmentSelectPane,
+.vehiclePickerModal > .fitmentForm #fitmentCreatePane,
+.vehiclePickerModal > .fitmentForm #platformFitmentSelectPane,
+.vehiclePickerModal > .fitmentForm #platformFitmentCreatePane {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.fitmentPickerBlock {
+  display: grid;
+  gap: 8px;
+}
+.fitmentPickerSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 12px;
+  background: #ffffff;
+}
+.fitmentPickerSummary .hint {
+  margin: 4px 0 0;
+}
+.subSectionTitle {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 800;
+}
+#fitmentTable .tableWrap {
+  background: #ffffff;
+}
+#fitmentTable table {
+  min-width: 760px;
+}
+.fitmentVehicleCheck {
+  width: 18px;
+  height: 18px;
+}
+.linkedBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+}
+.fitmentForm button {
+  align-self: end;
+  width: auto;
+}
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.36);
+}
+.modalOverlay.hidden {
+  display: none;
+}
+.modalPanel {
+  width: min(1180px, 96vw);
+  max-height: 88vh;
+  overflow: auto;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.28);
+  padding: 16px;
+}
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.modalHeader h3 {
+  margin: 0 0 4px;
+}
+.vehiclePickerModal .toolbar {
+  grid-template-columns: minmax(320px, 1fr) auto;
+  margin-bottom: 12px;
+}
+.modalSubsection {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+}
+.modalSubsection h3 {
+  margin: 0 0 10px;
+}
+.modalVehicleForm {
+  max-width: none;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+}
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.fitmentCascade {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.fitmentCascade label {
+  display: grid;
+  gap: 6px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 700;
+}
+.vehicleColumnBrowser {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.55fr) minmax(190px, 0.7fr) minmax(360px, 1.4fr);
+  gap: 12px;
+  min-height: 420px;
+}
+.vehicleColumn {
+  min-width: 0;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.vehicleColumn.wide .stackList {
+  max-height: 560px;
+}
+.vehicleColumnItem {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-height: 48px;
+  height: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f2937;
+  padding: 9px 10px;
+  text-align: left;
+}
+.vehicleColumnItem:hover,
+.vehicleColumnItem.active {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.vehicleColumnItem span,
+.vehicleColumnItem em {
+  color: #64748b;
+  font-size: 12px;
+  font-style: normal;
+}
+.vehicleModelPick {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.vehicleModelPick label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.vehicleModelPick input {
+  width: 18px;
+  height: 18px;
+}
+.vehicleModelPick.disabled {
+  background: #f8fafc;
+}
+.textBtn {
+  height: 28px;
+  padding: 0 8px;
+  background: #e2e8f0;
+  color: #334155;
+}
+.textBtn:hover {
+  background: #cbd5e1;
+}
+.typeChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 520px;
+}
+.typeChip {
+  width: auto;
+  height: auto;
+  min-height: 26px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+}
+.typeChip:hover {
+  background: #dbeafe;
+  color: #1e40af;
+}
 .detailGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(300px, 1fr));
   gap: 14px;
+}
+.detailTrendSection {
+  margin: 16px 0;
+}
+.detailTrendSection > h3 {
+  margin: 16px 0 10px;
+}
+.detailTrendSection .chartGrid {
+  grid-template-columns: repeat(2, minmax(420px, 1fr));
+  align-items: stretch;
+}
+.historyActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.historyModalPanel {
+  width: min(980px, 94vw);
 }
 .spark {
   width: 100%;
@@ -709,6 +1389,9 @@ textarea {
   min-height: 86px;
   grid-column: 1 / -1;
 }
+.largeTextArea {
+  min-height: 150px;
+}
 .textPasteForm {
   display: grid;
   grid-template-columns: 260px 1fr auto;
@@ -783,7 +1466,11 @@ td {
   overflow: hidden;
   max-width: 340px;
   line-height: 1.35;
+  word-break: break-word;
   max-height: 5.4em;
+}
+#productLibraryTable .multiLineClip {
+  max-width: 260px;
 }
 .empty {
   color: #64748b;
@@ -797,6 +1484,6 @@ td {
   .tab { min-width: 100px; text-align: center; }
   main { margin-left: 0; padding: 14px; }
   .topbar, .uploadBox, .cacheBox { grid-template-columns: 1fr; display: grid; }
-  .kpis, .categoryMetrics, .decisionGrid, .dashboardGrid, .gridForm, .chartGrid, .inlineForm, .dangerBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights { grid-template-columns: 1fr; }
+  .kpis, .categoryMetrics, .decisionGrid, .dashboardGrid, .gridForm, .chartGrid, .inlineForm, .dangerBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights, .vehicleJumpBar, .vehicleDetailHeader, .vehicleStats, .vehicleColumnBrowser, .fitmentCascade { grid-template-columns: 1fr; }
   .textPasteForm textarea { grid-column: 1; }
 }

@@ -443,6 +443,93 @@ def init_db() -> None:
                 created_at text,
                 updated_at text
             );
+            create table if not exists vehicles (
+                id integer primary key autoincrement,
+                brand text,
+                model text,
+                generation text,
+                chassis_code text,
+                year_start integer,
+                year_end integer,
+                engine_code text,
+                vehicle_type text,
+                image_url text,
+                notes text,
+                created_at text,
+                updated_at text
+            );
+            create table if not exists asin_fitments (
+                id integer primary key autoincrement,
+                asin text not null,
+                vehicle_id integer,
+                brand text,
+                model text,
+                generation text,
+                chassis_code text,
+                year_start integer,
+                year_end integer,
+                engine_code text,
+                trim text,
+                fitment_confidence text,
+                fitment_source text,
+                fitment_note text,
+                verified_status text default 'Unverified',
+                created_at text,
+                updated_at text,
+                foreign key(vehicle_id) references vehicles(id)
+            );
+            create table if not exists platforms (
+                id integer primary key autoincrement,
+                platform_type text default 'Engine Platform',
+                platform_name text not null,
+                manufacturer text,
+                platform_family text,
+                platform_codes text,
+                system_type text,
+                year_start integer,
+                year_end integer,
+                representative_vehicles text,
+                platform_description text,
+                image_url text,
+                notes text,
+                created_at text,
+                updated_at text
+            );
+            create table if not exists platform_urls (
+                id integer primary key autoincrement,
+                platform_id integer not null,
+                url text not null,
+                label text,
+                notes text,
+                created_at text,
+                updated_at text,
+                foreign key(platform_id) references platforms(id)
+            );
+            create table if not exists platform_vehicle_links (
+                id integer primary key autoincrement,
+                platform_id integer not null,
+                vehicle_id integer,
+                raw_vehicle_text text,
+                link_note text,
+                created_at text,
+                updated_at text,
+                foreign key(platform_id) references platforms(id),
+                foreign key(vehicle_id) references vehicles(id)
+            );
+            create table if not exists asin_platform_fitments (
+                id integer primary key autoincrement,
+                asin text not null,
+                platform_id integer,
+                platform_name text,
+                platform_type text,
+                fitment_confidence text,
+                fitment_source text,
+                fitment_note text,
+                verified_status text default 'Unverified',
+                created_at text,
+                updated_at text,
+                foreign key(platform_id) references platforms(id)
+            );
             create index if not exists idx_product_snapshots_asin on product_snapshots(asin);
             create index if not exists idx_sales_history_asin_period on sales_history(asin, period);
             create index if not exists idx_bsr_history_asin_observed on bsr_history(asin, observed_at);
@@ -451,6 +538,15 @@ def init_db() -> None:
             create index if not exists idx_text_entries_asin_created on text_entries(asin, created_at);
             create index if not exists idx_core_data_entries_asin_created on core_data_entries(asin, created_at);
             create index if not exists idx_product_edits_asin on product_edits(asin);
+            create index if not exists idx_vehicles_brand_model on vehicles(brand, model);
+            create index if not exists idx_asin_fitments_asin on asin_fitments(asin);
+            create index if not exists idx_asin_fitments_vehicle on asin_fitments(vehicle_id);
+            create index if not exists idx_platforms_type_name on platforms(platform_type, platform_name);
+            create index if not exists idx_platform_urls_platform on platform_urls(platform_id);
+            create index if not exists idx_platform_vehicle_links_platform on platform_vehicle_links(platform_id);
+            create index if not exists idx_platform_vehicle_links_vehicle on platform_vehicle_links(vehicle_id);
+            create index if not exists idx_asin_platform_fitments_asin on asin_platform_fitments(asin);
+            create index if not exists idx_asin_platform_fitments_platform on asin_platform_fitments(platform_id);
             create index if not exists idx_score_history_asin_date on score_history(asin, score_date);
             create index if not exists idx_source_files_imported_at on source_files(imported_at);
             create index if not exists idx_ocr_summary_imported_at on ocr_summary(imported_at);
@@ -465,6 +561,12 @@ def init_db() -> None:
         edit_cols = {row["name"] for row in conn.execute("pragma table_info(product_edits)").fetchall()}
         if "image_url" not in edit_cols:
             conn.execute("alter table product_edits add column image_url text")
+        vehicle_cols = {row["name"] for row in conn.execute("pragma table_info(vehicles)").fetchall()}
+        if "image_url" not in vehicle_cols:
+            conn.execute("alter table vehicles add column image_url text")
+        platform_cols = {row["name"] for row in conn.execute("pragma table_info(platforms)").fetchall()}
+        if "platform_description" not in platform_cols:
+            conn.execute("alter table platforms add column platform_description text")
         text_cols = {row["name"] for row in conn.execute("pragma table_info(text_entries)").fetchall()}
         text_extra_cols = {
             "fulfillment": "text",
@@ -2333,6 +2435,564 @@ def query(sql: str, args: tuple = ()) -> list[dict[str, Any]]:
         return [dict(r) for r in conn.execute(sql, args).fetchall()]
 
 
+def int_value(value: Any) -> int | None:
+    val = number(value)
+    return int(val) if val is not None else None
+
+
+def split_year_range(value: str) -> tuple[int | None, int | None]:
+    text = str(value or "").strip()
+    if not text:
+        return None, None
+    years = [int(x) for x in re.findall(r"(?:19|20)\d{2}", text)]
+    if not years:
+        return None, None
+    return min(years), max(years)
+
+
+def vehicle_label(row: dict[str, Any]) -> str:
+    years = ""
+    if row.get("year_start") or row.get("year_end"):
+        years = f" {row.get('year_start') or ''}-{row.get('year_end') or ''}".strip()
+    parts = [row.get("brand"), row.get("model"), row.get("generation") or row.get("chassis_code"), years, row.get("engine_code")]
+    return " ".join(str(x).strip() for x in parts if str(x or "").strip())
+
+
+def find_or_create_vehicle(entry: dict[str, Any]) -> int | None:
+    vehicle_id = int_value(entry.get("vehicle_id"))
+    if vehicle_id:
+        return vehicle_id
+    brand = str(entry.get("brand") or "").strip()
+    model = str(entry.get("model") or "").strip()
+    generation = str(entry.get("generation") or "").strip()
+    chassis_code = str(entry.get("chassis_code") or "").strip()
+    engine_code = str(entry.get("engine_code") or "").strip()
+    year_start = int_value(entry.get("year_start"))
+    year_end = int_value(entry.get("year_end"))
+    if not year_start and not year_end:
+        year_start, year_end = split_year_range(str(entry.get("year_range") or ""))
+    if not brand or not model:
+        return None
+    existing = query(
+        """
+        select id
+        from vehicles
+        where lower(coalesce(brand,''))=lower(?)
+          and lower(coalesce(model,''))=lower(?)
+          and lower(coalesce(generation,''))=lower(?)
+          and lower(coalesce(chassis_code,''))=lower(?)
+          and coalesce(year_start,0)=coalesce(?,0)
+          and coalesce(year_end,0)=coalesce(?,0)
+          and lower(coalesce(engine_code,''))=lower(?)
+        limit 1
+        """,
+        (brand, model, generation, chassis_code, year_start, year_end, engine_code),
+    )
+    if existing:
+        if str(entry.get("image_url") or "").strip():
+            with db() as conn:
+                conn.execute(
+                    "update vehicles set image_url=coalesce(nullif(image_url,''), ?), updated_at=? where id=?",
+                    (str(entry.get("image_url") or "").strip(), now(), existing[0]["id"]),
+                )
+        return existing[0]["id"]
+    with db() as conn:
+        conn.execute(
+            """
+            insert into vehicles(
+                brand,model,generation,chassis_code,year_start,year_end,engine_code,vehicle_type,image_url,notes,created_at,updated_at
+            ) values(?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                brand,
+                model,
+                generation,
+                chassis_code,
+                year_start,
+                year_end,
+                engine_code,
+                str(entry.get("vehicle_type") or "").strip(),
+                str(entry.get("image_url") or "").strip(),
+                str(entry.get("fitment_note") or entry.get("notes") or "").strip(),
+                now(),
+                now(),
+            ),
+        )
+        return conn.execute("select last_insert_rowid() as id").fetchone()["id"]
+
+
+def vehicle_options() -> list[dict[str, Any]]:
+    rows = query("select * from vehicles order by brand, model, year_start, generation")
+    for row in rows:
+        row["label"] = vehicle_label(row)
+    return rows
+
+
+def asin_fitment_rows(asin: str = "") -> list[dict[str, Any]]:
+    filters = []
+    args: list[Any] = []
+    if asin:
+        filters.append("upper(af.asin)=?")
+        args.append(asin.upper().strip())
+    where = f"where {' and '.join(filters)}" if filters else ""
+    rows = query(
+        f"""
+        select af.*,
+               coalesce(v.brand, af.brand) as vehicle_brand,
+               coalesce(v.model, af.model) as vehicle_model,
+               coalesce(v.generation, af.generation) as vehicle_generation,
+               coalesce(v.chassis_code, af.chassis_code) as vehicle_chassis_code,
+               coalesce(v.year_start, af.year_start) as vehicle_year_start,
+               coalesce(v.year_end, af.year_end) as vehicle_year_end,
+               coalesce(v.engine_code, af.engine_code) as vehicle_engine_code,
+               v.image_url as vehicle_image_url
+        from asin_fitments af
+        left join vehicles v on v.id = af.vehicle_id
+        {where}
+        order by coalesce(v.brand, af.brand), coalesce(v.model, af.model), coalesce(v.year_start, af.year_start), af.id
+        """,
+        tuple(args),
+    )
+    for row in rows:
+        row["year_range"] = "-".join(str(x) for x in [row.get("vehicle_year_start"), row.get("vehicle_year_end")] if x not in [None, ""])
+        row["vehicle_label"] = vehicle_label(
+            {
+                "brand": row.get("vehicle_brand"),
+                "model": row.get("vehicle_model"),
+                "generation": row.get("vehicle_generation"),
+                "chassis_code": row.get("vehicle_chassis_code"),
+                "year_start": row.get("vehicle_year_start"),
+                "year_end": row.get("vehicle_year_end"),
+                "engine_code": row.get("vehicle_engine_code"),
+            }
+        )
+    return rows
+
+
+def vehicle_library_from_fitments() -> list[dict[str, Any]]:
+    library = {str(row.get("asin") or "").upper(): row for row in build_product_library()}
+    grouped: dict[int, dict[str, Any]] = {}
+    for fitment in asin_fitment_rows():
+        vehicle_id = fitment.get("vehicle_id") or 0
+        key = int(vehicle_id or 0)
+        if not key:
+            key = -int(fitment["id"])
+        item = grouped.setdefault(
+            key,
+            {
+                "vehicle_id": vehicle_id,
+                "brand": fitment.get("vehicle_brand"),
+                "model": fitment.get("vehicle_model"),
+                "generation": fitment.get("vehicle_generation"),
+                "chassis_code": fitment.get("vehicle_chassis_code"),
+                "year_start": fitment.get("vehicle_year_start"),
+                "year_end": fitment.get("vehicle_year_end"),
+                "engine_code": fitment.get("vehicle_engine_code"),
+                "image_url": fitment.get("vehicle_image_url"),
+                "vehicle_label": fitment.get("vehicle_label"),
+                "asin_count": 0,
+                "monthly_sales": 0,
+                "monthly_revenue": 0,
+                "related_asins": [],
+                "categories": set(),
+            },
+        )
+        asin = str(fitment.get("asin") or "").upper()
+        product = library.get(asin, {})
+        if asin and asin not in item["related_asins"]:
+            item["related_asins"].append(asin)
+            item["asin_count"] += 1
+            item["monthly_sales"] += float(product.get("monthly_sales") or 0)
+            item["monthly_revenue"] += float(product.get("monthly_revenue") or 0)
+        if product.get("category_path"):
+            item["categories"].add(product.get("category_path"))
+    out = []
+    for item in grouped.values():
+        item["related_asins"] = " | ".join(item["related_asins"])
+        item["related_categories"] = " | ".join(sorted(item.pop("categories")))
+        out.append(item)
+    return sorted(out, key=lambda x: (str(x.get("brand") or ""), str(x.get("model") or ""), str(x.get("year_start") or "")))
+
+
+def platform_label(row: dict[str, Any]) -> str:
+    parts = [
+        row.get("platform_name"),
+        row.get("manufacturer"),
+        row.get("platform_family"),
+        row.get("platform_codes"),
+        row.get("system_type"),
+    ]
+    return " ".join(str(x).strip() for x in parts if str(x or "").strip())
+
+
+def platform_options() -> list[dict[str, Any]]:
+    rows = query("select * from platforms order by platform_type, manufacturer, platform_name")
+    urls_by_platform: dict[int, list[dict[str, Any]]] = {}
+    for url_row in query("select * from platform_urls order by id"):
+        urls_by_platform.setdefault(int(url_row.get("platform_id") or 0), []).append(url_row)
+    for row in rows:
+        row["label"] = platform_label(row)
+        row["year_range"] = "-".join(str(x) for x in [row.get("year_start"), row.get("year_end")] if x not in [None, ""])
+        row["platform_urls"] = urls_by_platform.get(int(row.get("id") or 0), [])
+    return rows
+
+
+def platform_vehicle_rows(platform_id: int | None = None) -> list[dict[str, Any]]:
+    where = "where pvl.platform_id=?" if platform_id else ""
+    args = (platform_id,) if platform_id else ()
+    rows = query(
+        f"""
+        select pvl.*,
+               v.brand as vehicle_brand,
+               v.model as vehicle_model,
+               v.generation as vehicle_generation,
+               v.chassis_code as vehicle_chassis_code,
+               v.year_start as vehicle_year_start,
+               v.year_end as vehicle_year_end,
+               v.engine_code as vehicle_engine_code,
+               v.image_url as vehicle_image_url
+        from platform_vehicle_links pvl
+        left join vehicles v on v.id=pvl.vehicle_id
+        {where}
+        order by coalesce(v.brand, pvl.raw_vehicle_text), coalesce(v.model, '')
+        """,
+        args,
+    )
+    for row in rows:
+        row["vehicle_label"] = vehicle_label(
+            {
+                "brand": row.get("vehicle_brand"),
+                "model": row.get("vehicle_model"),
+                "generation": row.get("vehicle_generation"),
+                "chassis_code": row.get("vehicle_chassis_code"),
+                "year_start": row.get("vehicle_year_start"),
+                "year_end": row.get("vehicle_year_end"),
+                "engine_code": row.get("vehicle_engine_code"),
+            }
+        ) or str(row.get("raw_vehicle_text") or "").strip()
+        row["is_registered_vehicle"] = bool(row.get("vehicle_id"))
+    return rows
+
+
+def asin_platform_fitment_rows(asin: str = "") -> list[dict[str, Any]]:
+    filters = []
+    args: list[Any] = []
+    if asin:
+        filters.append("upper(apf.asin)=?")
+        args.append(asin.upper().strip())
+    where = f"where {' and '.join(filters)}" if filters else ""
+    rows = query(
+        f"""
+        select apf.*,
+               coalesce(p.platform_name, apf.platform_name) as linked_platform_name,
+               coalesce(p.platform_type, apf.platform_type) as linked_platform_type,
+               p.manufacturer,
+               p.platform_family,
+               p.platform_codes,
+               p.system_type,
+               p.year_start as platform_year_start,
+               p.year_end as platform_year_end,
+               p.representative_vehicles,
+               p.image_url as platform_image_url
+        from asin_platform_fitments apf
+        left join platforms p on p.id=apf.platform_id
+        {where}
+        order by linked_platform_type, linked_platform_name, apf.id
+        """,
+        tuple(args),
+    )
+    for row in rows:
+        row["platform_label"] = platform_label(
+            {
+                "platform_name": row.get("linked_platform_name"),
+                "manufacturer": row.get("manufacturer"),
+                "platform_family": row.get("platform_family"),
+                "platform_codes": row.get("platform_codes"),
+                "system_type": row.get("system_type"),
+            }
+        ) or str(row.get("linked_platform_name") or "").strip()
+        row["year_range"] = "-".join(str(x) for x in [row.get("platform_year_start"), row.get("platform_year_end")] if x not in [None, ""])
+        row["is_registered_platform"] = bool(row.get("platform_id"))
+    return rows
+
+
+def create_or_update_platform(entry: dict[str, Any], platform_id: int | None = None) -> int:
+    payload = entry or {}
+    year_start = int_value(payload.get("year_start"))
+    year_end = int_value(payload.get("year_end"))
+    if not year_start and not year_end:
+        year_start, year_end = split_year_range(str(payload.get("year_range") or ""))
+    platform_type = str(payload.get("platform_type") or "Engine Platform").strip() or "Engine Platform"
+    platform_name = str(payload.get("platform_name") or "").strip()
+    if not platform_name:
+        raise HTTPException(status_code=400, detail="Platform name is required.")
+    values = (
+        platform_type,
+        platform_name,
+        str(payload.get("manufacturer") or "").strip(),
+        str(payload.get("platform_family") or "").strip(),
+        str(payload.get("platform_codes") or "").strip(),
+        str(payload.get("system_type") or "").strip(),
+        year_start,
+        year_end,
+        str(payload.get("representative_vehicles") or "").strip(),
+        str(payload.get("platform_description") or "").strip(),
+        str(payload.get("image_url") or "").strip(),
+        str(payload.get("notes") or "").strip(),
+        now(),
+    )
+    with db() as conn:
+        if platform_id:
+            if not conn.execute("select id from platforms where id=?", (platform_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Platform not found.")
+            conn.execute(
+                """
+                update platforms
+                set platform_type=?, platform_name=?, manufacturer=?, platform_family=?, platform_codes=?,
+                    system_type=?, year_start=?, year_end=?, representative_vehicles=?, platform_description=?, image_url=?, notes=?, updated_at=?
+                where id=?
+                """,
+                (*values, platform_id),
+            )
+            pid = platform_id
+        else:
+            existing = conn.execute(
+                """
+                select id from platforms
+                where lower(coalesce(platform_type,''))=lower(?)
+                  and lower(coalesce(platform_name,''))=lower(?)
+                  and lower(coalesce(manufacturer,''))=lower(?)
+                limit 1
+                """,
+                (platform_type, platform_name, str(payload.get("manufacturer") or "").strip()),
+            ).fetchone()
+            if existing:
+                pid = existing["id"]
+                conn.execute(
+                    """
+                    update platforms
+                    set platform_family=coalesce(nullif(?,''), platform_family),
+                        platform_codes=coalesce(nullif(?,''), platform_codes),
+                        system_type=coalesce(nullif(?,''), system_type),
+                        year_start=coalesce(?, year_start),
+                        year_end=coalesce(?, year_end),
+                        representative_vehicles=coalesce(nullif(?,''), representative_vehicles),
+                        platform_description=coalesce(nullif(?,''), platform_description),
+                        image_url=coalesce(nullif(?,''), image_url),
+                        notes=coalesce(nullif(?,''), notes),
+                        updated_at=?
+                    where id=?
+                    """,
+                    (values[3], values[4], values[5], year_start, year_end, values[8], values[9], values[10], values[11], now(), pid),
+                )
+            else:
+                conn.execute(
+                    """
+                    insert into platforms(
+                        platform_type,platform_name,manufacturer,platform_family,platform_codes,system_type,
+                        year_start,year_end,representative_vehicles,platform_description,image_url,notes,created_at,updated_at
+                    ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (*values, now()),
+                )
+                pid = conn.execute("select last_insert_rowid() as id").fetchone()["id"]
+        if "platform_urls" in payload:
+            conn.execute("delete from platform_urls where platform_id=?", (pid,))
+            platform_urls = payload.get("platform_urls") or []
+            if not isinstance(platform_urls, list):
+                platform_urls = []
+            seen_urls: set[str] = set()
+            for url_row in platform_urls:
+                if isinstance(url_row, str):
+                    url = url_row.strip()
+                    label = ""
+                    notes = ""
+                elif isinstance(url_row, dict):
+                    url = str(url_row.get("url") or "").strip()
+                    label = str(url_row.get("label") or "").strip()
+                    notes = str(url_row.get("notes") or "").strip()
+                else:
+                    continue
+                if not url or url.lower() in seen_urls:
+                    continue
+                seen_urls.add(url.lower())
+                conn.execute(
+                    "insert into platform_urls(platform_id,url,label,notes,created_at,updated_at) values(?,?,?,?,?,?)",
+                    (pid, url, label, notes, now(), now()),
+                )
+        if platform_id and "vehicle_rows" in payload:
+            conn.execute("delete from platform_vehicle_links where platform_id=?", (pid,))
+        vehicle_rows = payload.get("vehicle_rows") or []
+        if not isinstance(vehicle_rows, list):
+            vehicle_rows = []
+        raw_vehicle_texts: list[str] = []
+        for vehicle_row in vehicle_rows:
+            if not isinstance(vehicle_row, dict):
+                continue
+            row_brand = str(vehicle_row.get("brand") or "").strip()
+            row_model = str(vehicle_row.get("model") or "").strip()
+            row_year_range = str(vehicle_row.get("year_range") or "").strip()
+            if not any([row_brand, row_model, row_year_range]):
+                continue
+            row_start, row_end = split_year_range(row_year_range)
+            vehicle = None
+            if row_brand and row_model:
+                candidates = conn.execute(
+                    """
+                    select * from vehicles
+                    where lower(coalesce(brand,''))=lower(?)
+                      and lower(coalesce(model,''))=lower(?)
+                    order by
+                      case
+                        when coalesce(year_start,0)=coalesce(?,0) and coalesce(year_end,0)=coalesce(?,0) then 0
+                        when (? is null or year_start is null or year_start<=?) and (? is null or year_end is null or year_end>=?) then 1
+                        else 2
+                      end,
+                      year_start, year_end
+                    limit 1
+                    """,
+                    (row_brand, row_model, row_start, row_end, row_start, row_start, row_end, row_end),
+                ).fetchone()
+                vehicle = candidates
+            if vehicle:
+                exists = conn.execute(
+                    "select id from platform_vehicle_links where platform_id=? and vehicle_id=? limit 1",
+                    (pid, vehicle["id"]),
+                ).fetchone()
+                if not exists:
+                    conn.execute(
+                        "insert into platform_vehicle_links(platform_id,vehicle_id,raw_vehicle_text,created_at,updated_at) values(?,?,?,?,?)",
+                        (pid, vehicle["id"], " ".join(x for x in [row_year_range, row_brand, row_model] if x), now(), now()),
+                    )
+            else:
+                raw_vehicle_texts.append(" ".join(x for x in [row_year_range, row_brand, row_model] if x))
+        raw_vehicle_text = str(payload.get("raw_vehicle_text") or "").strip()
+        if raw_vehicle_text:
+            raw_vehicle_texts.append(raw_vehicle_text)
+        raw_vehicle_ids = payload.get("vehicle_ids") or payload.get("vehicle_id") or []
+        if not isinstance(raw_vehicle_ids, list):
+            raw_vehicle_ids = [raw_vehicle_ids]
+        vehicle_ids = [int_value(x) for x in raw_vehicle_ids]
+        vehicle_ids = [x for x in vehicle_ids if x]
+        for vehicle_id in vehicle_ids:
+            if not conn.execute("select id from vehicles where id=?", (vehicle_id,)).fetchone():
+                continue
+            exists = conn.execute(
+                "select id from platform_vehicle_links where platform_id=? and vehicle_id=? limit 1",
+                (pid, vehicle_id),
+            ).fetchone()
+            if not exists:
+                conn.execute(
+                    "insert into platform_vehicle_links(platform_id,vehicle_id,created_at,updated_at) values(?,?,?,?)",
+                    (pid, vehicle_id, now(), now()),
+                )
+        for raw_vehicle_text in raw_vehicle_texts:
+            exists = conn.execute(
+                """
+                select id from platform_vehicle_links
+                where platform_id=? and vehicle_id is null and lower(coalesce(raw_vehicle_text,''))=lower(?)
+                limit 1
+                """,
+                (pid, raw_vehicle_text),
+            ).fetchone()
+            if not exists:
+                conn.execute(
+                    "insert into platform_vehicle_links(platform_id,raw_vehicle_text,created_at,updated_at) values(?,?,?,?)",
+                    (pid, raw_vehicle_text, now(), now()),
+                )
+    return int(pid)
+
+
+def platform_library_from_fitments() -> list[dict[str, Any]]:
+    library = {str(row.get("asin") or "").upper(): row for row in build_product_library()}
+    vehicles_by_platform: dict[int, list[dict[str, Any]]] = {}
+    for link in platform_vehicle_rows():
+        vehicles_by_platform.setdefault(int(link.get("platform_id") or 0), []).append(link)
+    fitments = asin_platform_fitment_rows()
+    fitments_by_platform: dict[int, list[dict[str, Any]]] = {}
+    generic_fitments: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for fitment in fitments:
+        platform_id = int(fitment.get("platform_id") or 0)
+        if platform_id:
+            fitments_by_platform.setdefault(platform_id, []).append(fitment)
+        else:
+            platform_type = str(fitment.get("linked_platform_type") or fitment.get("platform_type") or "通用适配").strip() or "通用适配"
+            platform_name = str(fitment.get("linked_platform_name") or fitment.get("platform_name") or "通用适配").strip() or "通用适配"
+            generic_fitments.setdefault((platform_type, platform_name), []).append(fitment)
+    generic_fitments.setdefault(("通用适配", "通用适配"), [])
+    rows: list[dict[str, Any]] = []
+    for platform in platform_options():
+        pid = int(platform["id"])
+        asin_rows = fitments_by_platform.get(pid, [])
+        asins: list[str] = []
+        categories: set[str] = set()
+        monthly_sales = 0.0
+        monthly_revenue = 0.0
+        for fitment in asin_rows:
+            asin = str(fitment.get("asin") or "").upper()
+            product = library.get(asin, {})
+            if asin and asin not in asins:
+                asins.append(asin)
+                monthly_sales += float(product.get("monthly_sales") or 0)
+                monthly_revenue += float(product.get("monthly_revenue") or 0)
+            if product.get("category_path"):
+                categories.add(product.get("category_path"))
+        links = vehicles_by_platform.get(pid, [])
+        rows.append(
+            {
+                **platform,
+                "platform_id": pid,
+                "library_key": f"platform_{pid}",
+                "platform_label": platform.get("label"),
+                "asin_count": len(asins),
+                "monthly_sales": monthly_sales,
+                "monthly_revenue": monthly_revenue,
+                "related_asins": " | ".join(asins),
+                "related_categories": " | ".join(sorted(categories)),
+                "linked_vehicle_count": sum(1 for link in links if link.get("vehicle_id")),
+                "unregistered_vehicle_count": sum(1 for link in links if not link.get("vehicle_id")),
+                "linked_vehicles": links,
+                "fitments": asin_rows,
+            }
+        )
+    for (platform_type, platform_name), asin_rows in generic_fitments.items():
+        asins: list[str] = []
+        categories: set[str] = set()
+        monthly_sales = 0.0
+        monthly_revenue = 0.0
+        for fitment in asin_rows:
+            asin = str(fitment.get("asin") or "").upper()
+            product = library.get(asin, {})
+            if asin and asin not in asins:
+                asins.append(asin)
+                monthly_sales += float(product.get("monthly_sales") or 0)
+                monthly_revenue += float(product.get("monthly_revenue") or 0)
+            if product.get("category_path"):
+                categories.add(product.get("category_path"))
+        rows.append(
+            {
+                "id": None,
+                "platform_id": None,
+                "library_key": f"generic::{platform_type}::{platform_name}",
+                "platform_type": platform_type,
+                "platform_name": platform_name,
+                "platform_label": platform_name,
+                "platform_description": "不限定具体车型或平台的常规适配收纳项。",
+                "asin_count": len(asins),
+                "monthly_sales": monthly_sales,
+                "monthly_revenue": monthly_revenue,
+                "related_asins": " | ".join(asins),
+                "related_categories": " | ".join(sorted(categories)),
+                "linked_vehicle_count": 0,
+                "unregistered_vehicle_count": 0,
+                "linked_vehicles": [],
+                "fitments": asin_rows,
+                "is_generic_fitment": True,
+            }
+        )
+    return sorted(rows, key=lambda x: (str(x.get("platform_type") or ""), str(x.get("manufacturer") or ""), str(x.get("platform_name") or "")))
+
+
 def latest_by_asin(rows: list[dict[str, Any]], date_key: str = "created_at") -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -3797,11 +4457,38 @@ def product_detail(asin: str):
     library = next((row for row in build_product_library() if str(row.get("asin") or "").upper() == asin), {"asin": asin})
     text_rows = query("select * from text_entries where upper(asin)=? order by created_at desc limit 50", (asin,))
     sales_rows = query("select * from sales_history where upper(asin)=? order by period desc limit 100", (asin,))
+    sales_trend_rows = query(
+        """
+        select period,max(units) as units,max(revenue) as revenue
+        from sales_history
+        where upper(asin)=?
+          and coalesce(granularity,'') <> 'yearly'
+          and length(coalesce(period,'')) >= 7
+        group by period
+        order by period
+        """,
+        (asin,),
+    )
+    bsr_trend_rows = query(
+        """
+        select observed_at,
+               min(bsr_automotive) as bsr_automotive,
+               min(bsr_subcategory) as bsr_subcategory,
+               coalesce(min(bsr_subcategory),min(bsr_automotive)) as bsr_display
+        from bsr_history
+        where upper(asin)=?
+        group by observed_at
+        order by observed_at
+        """,
+        (asin,),
+    )
     forecast_sales_rows = query(
         """
         select period,max(units) as units,max(revenue) as revenue
         from sales_history
-        where upper(asin)=? and granularity in ('monthly','screenshot_snapshot')
+        where upper(asin)=?
+          and coalesce(granularity,'') <> 'yearly'
+          and length(coalesce(period,'')) >= 7
         group by period
         order by period
         """,
@@ -3816,9 +4503,15 @@ def product_detail(asin: str):
         "snapshots": query("select * from product_snapshots where upper(asin)=? order by imported_at desc limit 50", (asin,)),
         "manual": query("select * from manual_entries where upper(asin)=? order by created_at desc limit 50", (asin,)),
         "text_entries": text_rows,
+        "fitments": asin_fitment_rows(asin),
+        "platform_fitments": asin_platform_fitment_rows(asin),
+        "vehicles": vehicle_options(),
+        "platforms": platform_options(),
         "core_data": query("select * from core_data_entries where upper(asin)=? order by created_at desc limit 100", (asin,)),
         "sales": sales_rows,
+        "sales_trend": sales_trend_rows,
         "bsr": query("select * from bsr_history where upper(asin)=? order by observed_at desc limit 100", (asin,)),
+        "bsr_trend": bsr_trend_rows,
         "files": query("select * from source_files where upper(file_name) like ? order by imported_at desc", (f"{asin}/%",)),
         "forecast": forecast,
     }
@@ -3828,6 +4521,229 @@ def product_detail(asin: str):
 def save_product_edit(asin: str, entry: dict[str, Any]):
     saved = upsert_product_edit(asin, entry or {})
     return {"ok": True, "edit": saved, "library": next((row for row in build_product_library() if row["asin"] == asin.upper().strip()), None)}
+
+
+@app.post("/api/product/{asin}/fitments")
+def add_product_fitment(asin: str, entry: dict[str, Any]):
+    asin = asin.upper().strip()
+    if not asin:
+        raise HTTPException(status_code=400, detail="ASIN is required")
+    payload = entry or {}
+    year_start = int_value(payload.get("year_start"))
+    year_end = int_value(payload.get("year_end"))
+    if not year_start and not year_end:
+        year_start, year_end = split_year_range(str(payload.get("year_range") or ""))
+    raw_vehicle_ids = payload.get("vehicle_ids") or payload.get("vehicle_id") or []
+    if not isinstance(raw_vehicle_ids, list):
+        raw_vehicle_ids = [raw_vehicle_ids]
+    vehicle_ids = [int_value(x) for x in raw_vehicle_ids]
+    vehicle_ids = [x for x in vehicle_ids if x]
+    if not vehicle_ids:
+        vehicle_id = find_or_create_vehicle({**payload, "year_start": year_start, "year_end": year_end})
+        if not vehicle_id:
+            raise HTTPException(status_code=400, detail="Please select existing vehicles or enter brand and model to create a new vehicle.")
+        vehicle_ids = [vehicle_id]
+    created = now()
+    with db() as conn:
+        for vehicle_id in vehicle_ids:
+            vehicle = conn.execute("select * from vehicles where id=?", (vehicle_id,)).fetchone()
+            if not vehicle:
+                continue
+            exists = conn.execute(
+                "select id from asin_fitments where upper(asin)=? and vehicle_id=? limit 1",
+                (asin, vehicle_id),
+            ).fetchone()
+            if exists:
+                continue
+            conn.execute(
+                """
+                insert into asin_fitments(
+                    asin,vehicle_id,brand,model,generation,chassis_code,year_start,year_end,
+                    engine_code,trim,fitment_confidence,fitment_source,fitment_note,verified_status,created_at,updated_at
+                ) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    asin,
+                    vehicle_id,
+                    str(vehicle["brand"] or payload.get("brand") or "").strip(),
+                    str(vehicle["model"] or payload.get("model") or "").strip(),
+                    str(vehicle["generation"] or payload.get("generation") or "").strip(),
+                    str(vehicle["chassis_code"] or payload.get("chassis_code") or "").strip(),
+                    vehicle["year_start"] if vehicle["year_start"] is not None else year_start,
+                    vehicle["year_end"] if vehicle["year_end"] is not None else year_end,
+                    str(vehicle["engine_code"] or payload.get("engine_code") or "").strip(),
+                    str(payload.get("trim") or "").strip(),
+                    str(payload.get("fitment_confidence") or "Medium").strip(),
+                    str(payload.get("fitment_source") or "Manual").strip(),
+                    str(payload.get("fitment_note") or "").strip(),
+                    str(payload.get("verified_status") or "Unverified").strip(),
+                    created,
+                    created,
+                ),
+            )
+    return {"ok": True, "asin": asin, "fitments": asin_fitment_rows(asin), "vehicles": vehicle_options()}
+
+
+@app.delete("/api/product/{asin}/fitments/{fitment_id}")
+def delete_product_fitment(asin: str, fitment_id: int):
+    asin = asin.upper().strip()
+    with db() as conn:
+        conn.execute("delete from asin_fitments where id=? and upper(asin)=?", (fitment_id, asin))
+    return {"ok": True, "asin": asin, "fitments": asin_fitment_rows(asin)}
+
+
+@app.post("/api/product/{asin}/platform-fitments")
+def add_product_platform_fitment(asin: str, entry: dict[str, Any]):
+    asin = asin.upper().strip()
+    if not asin:
+        raise HTTPException(status_code=400, detail="ASIN is required")
+    payload = entry or {}
+    platform_id = int_value(payload.get("platform_id"))
+    platform_type = str(payload.get("platform_type") or "").strip()
+    platform_name = str(payload.get("platform_name") or "").strip()
+    is_generic_fitment = (
+        str(payload.get("generic_fitment") or "").lower() in {"1", "true", "yes", "on"}
+        or platform_type == "通用适配"
+        or platform_name == "通用适配"
+    )
+    if is_generic_fitment:
+        platform_type = "通用适配"
+        platform_name = "通用适配"
+    if not platform_id:
+        if not is_generic_fitment:
+            platform_id = create_or_update_platform(payload)
+    created = now()
+    with db() as conn:
+        platform = None
+        if platform_id:
+            platform = conn.execute("select * from platforms where id=?", (platform_id,)).fetchone()
+            if not platform:
+                raise HTTPException(status_code=404, detail="Platform not found.")
+            exists = conn.execute(
+                "select id from asin_platform_fitments where upper(asin)=? and platform_id=? limit 1",
+                (asin, platform_id),
+            ).fetchone()
+        else:
+            exists = conn.execute(
+                """
+                select id from asin_platform_fitments
+                where upper(asin)=? and platform_id is null
+                  and lower(coalesce(platform_type,''))=lower(?)
+                  and lower(coalesce(platform_name,''))=lower(?)
+                limit 1
+                """,
+                (asin, platform_type, platform_name),
+            ).fetchone()
+        if not exists:
+            conn.execute(
+                """
+                insert into asin_platform_fitments(
+                    asin,platform_id,platform_name,platform_type,fitment_confidence,fitment_source,fitment_note,verified_status,created_at,updated_at
+                ) values(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    asin,
+                    platform_id,
+                    str((platform["platform_name"] if platform else platform_name) or payload.get("platform_name") or "").strip(),
+                    str((platform["platform_type"] if platform else platform_type) or payload.get("platform_type") or "Engine Platform").strip(),
+                    str(payload.get("fitment_confidence") or "Medium").strip(),
+                    str(payload.get("fitment_source") or "Manual").strip(),
+                    str(payload.get("fitment_note") or "").strip(),
+                    str(payload.get("verified_status") or "Unverified").strip(),
+                    created,
+                    created,
+                ),
+            )
+    return {"ok": True, "asin": asin, "platform_fitments": asin_platform_fitment_rows(asin), "platforms": platform_options(), "platform_library": platform_library_from_fitments()}
+
+
+@app.delete("/api/product/{asin}/platform-fitments/{fitment_id}")
+def delete_product_platform_fitment(asin: str, fitment_id: int):
+    asin = asin.upper().strip()
+    with db() as conn:
+        conn.execute("delete from asin_platform_fitments where id=? and upper(asin)=?", (fitment_id, asin))
+    return {"ok": True, "asin": asin, "platform_fitments": asin_platform_fitment_rows(asin)}
+
+
+@app.get("/api/vehicles")
+def get_vehicles():
+    return {"items": vehicle_options(), "library": vehicle_library_from_fitments()}
+
+
+@app.get("/api/platforms")
+def get_platforms():
+    return {"items": platform_options(), "library": platform_library_from_fitments()}
+
+
+@app.post("/api/platforms")
+def create_platform(entry: dict[str, Any]):
+    platform_id = create_or_update_platform(entry or {})
+    return {"ok": True, "platform": next((row for row in platform_options() if row["id"] == platform_id), None), "library": platform_library_from_fitments()}
+
+
+@app.put("/api/platforms/{platform_id}")
+def update_platform(platform_id: int, entry: dict[str, Any]):
+    updated_id = create_or_update_platform(entry or {}, platform_id)
+    return {"ok": True, "platform": next((row for row in platform_options() if row["id"] == updated_id), None), "library": platform_library_from_fitments()}
+
+
+@app.put("/api/vehicles/{vehicle_id}")
+def update_vehicle(vehicle_id: int, entry: dict[str, Any]):
+    payload = entry or {}
+    year_start = int_value(payload.get("year_start"))
+    year_end = int_value(payload.get("year_end"))
+    if not year_start and not year_end:
+        year_start, year_end = split_year_range(str(payload.get("year_range") or ""))
+    brand = str(payload.get("brand") or "").strip()
+    model = str(payload.get("model") or "").strip()
+    if not brand or not model:
+        raise HTTPException(status_code=400, detail="Brand and model are required.")
+    updated = now()
+    with db() as conn:
+        vehicle = conn.execute("select id from vehicles where id=?", (vehicle_id,)).fetchone()
+        if not vehicle:
+            raise HTTPException(status_code=404, detail="Vehicle not found.")
+        conn.execute(
+            """
+            update vehicles
+            set brand=?, model=?, generation=?, chassis_code=?, year_start=?, year_end=?,
+                engine_code=?, vehicle_type=?, image_url=?, notes=?, updated_at=?
+            where id=?
+            """,
+            (
+                brand,
+                model,
+                str(payload.get("generation") or "").strip(),
+                str(payload.get("chassis_code") or "").strip(),
+                year_start,
+                year_end,
+                str(payload.get("engine_code") or "").strip(),
+                str(payload.get("vehicle_type") or "").strip(),
+                str(payload.get("image_url") or "").strip(),
+                str(payload.get("notes") or "").strip(),
+                updated,
+                vehicle_id,
+            ),
+        )
+        conn.execute(
+            """
+            update asin_fitments
+            set brand=?, model=?, generation=?, chassis_code=?, year_start=?, year_end=?, engine_code=?, updated_at=?
+            where vehicle_id=?
+            """,
+            (
+                brand,
+                model,
+                str(payload.get("generation") or "").strip(),
+                str(payload.get("chassis_code") or "").strip(),
+                year_start,
+                year_end,
+                str(payload.get("engine_code") or "").strip(),
+                updated,
+                vehicle_id,
+            ),
+        )
+    return {"ok": True, "vehicle": next((row for row in vehicle_options() if row["id"] == vehicle_id), None)}
 
 
 @app.post("/api/amazon-url")
@@ -3892,7 +4808,7 @@ def delete_asin(asin: str):
         raise HTTPException(status_code=400, detail="ASIN涓嶈兘涓虹┖")
     deleted: dict[str, int] = {}
     with db() as conn:
-        for table in ["product_snapshots", "sales_history", "bsr_history", "keyword_history", "manual_entries", "text_entries", "core_data_entries", "product_edits", "score_history", "candidate_asin"]:
+        for table in ["product_snapshots", "sales_history", "bsr_history", "keyword_history", "manual_entries", "text_entries", "core_data_entries", "product_edits", "score_history", "candidate_asin", "asin_fitments", "asin_platform_fitments"]:
             cur = conn.execute(f"delete from {table} where upper(asin)=?", (asin,))
             deleted[table] = cur.rowcount
         cur = conn.execute("delete from ocr_summary where upper(asins) like ?", (f"%{asin}%",))
@@ -4086,6 +5002,10 @@ def dashboard():
         "score_versions": query("select count(distinct score_version) as n from score_history")[0]["n"],
         "categories": query("select count(*) as n from category_market_library")[0]["n"],
         "candidate_asins": query("select count(*) as n from candidate_asin")[0]["n"],
+        "vehicles": query("select count(*) as n from vehicles")[0]["n"],
+        "fitments": query("select count(*) as n from asin_fitments")[0]["n"],
+        "platforms": query("select count(*) as n from platforms")[0]["n"],
+        "platform_fitments": query("select count(*) as n from asin_platform_fitments")[0]["n"],
     }
     return {
         "counts": counts,
@@ -4097,6 +5017,10 @@ def dashboard():
         "manual": query("select * from manual_entries order by created_at desc limit 100"),
         "core_data": query("select * from core_data_entries order by created_at desc limit 200"),
         "text_entries": query("select * from text_entries order by created_at desc limit 100"),
+        "vehicles": vehicle_options(),
+        "vehicle_library": vehicle_library_from_fitments(),
+        "platforms": platform_options(),
+        "platform_library": platform_library_from_fitments(),
         "score_history": query("select * from score_history order by score_date desc, rank_no asc limit 100"),
         "categories": category_list()["items"],
     }
