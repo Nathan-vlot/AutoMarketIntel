@@ -10,6 +10,14 @@ if not exist ".venv\Scripts\python.exe" (
 
 call .venv\Scripts\activate.bat
 
+.venv\Scripts\python.exe -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul
+if errorlevel 1 (
+  echo Existing virtual environment uses Python older than 3.12.
+  echo Delete the .venv folder and run install.bat again.
+  pause
+  exit /b 1
+)
+
 python -c "import pandas, fastapi" 2>nul
 if errorlevel 1 (
   echo Dependencies missing. Running install.bat...

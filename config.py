@@ -1,12 +1,13 @@
 from pathlib import Path
 
-# Master workbook path — all data flows through this file
-PRODUCT_MASTER_PATH = Path(r"C:\Users\suncent\Documents\Product Master.xlsx")
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
 
-# Default folder for SellerSprite exports (optional path import)
-DEFAULT_IMPORT_DIR = Path(
-    r"C:\Users\suncent\AppData\Roaming\ziniaobrowserdatas\ziniao browser\精品产品--卖家精灵子账号01"
-)
+# Keep local data inside the project so the app survives moving between PCs.
+PRODUCT_MASTER_PATH = DATA_DIR / "Product Master.xlsx"
+
+# Default folder for SellerSprite exports (optional path import).
+DEFAULT_IMPORT_DIR = DATA_DIR / "seller_sprite_imports"
 
 SHEETS = {
     "master": "ASIN_Master",

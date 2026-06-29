@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -19,7 +19,7 @@
     <button class="tab" data-tab="manual">产品库/品牌库</button>
     <button class="tab" data-tab="ranking">选品排行</button>
     <button class="tab" data-tab="analysis">趋势分析</button>
-    <button class="tab" data-tab="scoring">评分体系</button>
+    <button class="tab" data-tab="scoring">Amazon评分体系</button>
     <button class="tab" data-tab="files">文件库</button>
   </aside>
 
@@ -566,12 +566,12 @@
     </section>
 
     <section id="tab-scoring" class="panel hidden">
-      <h2>评分体系</h2>
-      <p class="hint">把销量、销售额、BSR、利润、评论壁垒、竞品卖家数、适配车型、改装赛道、关键词趋势和人工判断整合成可调权重评分。权重会自动归一到 100%。</p>
+      <h2>Amazon评分体系</h2>
+      <p class="hint">这里只放 Amazon 自动评分层：市场需求、销售额空间、BSR、价格/利润、评论壁垒、卖家竞争和关键词需求。车型、改装策略、痛点机会分等会议后再接入，不在这里混算。</p>
       <div class="inlineForm">
-        <input id="scoreVersion" placeholder="评分版本名，如 ignition-v1" />
-        <input id="scoreNotes" placeholder="备注，如 加重车型适配和供应链" />
-        <button id="btnSaveScore">保存当前评分版本</button>
+        <input id="scoreVersion" placeholder="评分版本名，如 amazon-v1" />
+        <input id="scoreNotes" placeholder="备注，如 Top5取样、剔除重复同款、加重销售额空间" />
+        <button id="btnSaveScore">保存Amazon评分版本</button>
       </div>
       <div id="scoreWeights" class="scoreWeights"></div>
       <h3>当前评分预览</h3>
@@ -580,7 +580,6 @@
       <h3>评分历史</h3>
       <div id="scoreHistoryTable"></div>
     </section>
-
     <section id="tab-files" class="panel hidden">
       <h2>文件库</h2>
       <h3>上传文件</h3>
@@ -588,6 +587,8 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=20260622-revenue-axis-labels"></script>
+  <script src="/static/app.js?v=v0.5-stable"></script>
 </body>
 </html>
+
+

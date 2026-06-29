@@ -42,14 +42,14 @@ def _detect_sheet_role(df: pd.DataFrame) -> str | None:
     cols = [str(c).lower() for c in df.columns]
     joined = " ".join(cols)
 
-    if "bsr" in joined or "排名" in joined:
+    if "bsr" in joined or "rank" in joined:
         return "bsr"
-    if "年份" in joined or "year" in joined:
+    if "year" in joined:
         return "yearly"
     if "2026" in joined and "2025" in joined:
         return "yoy"
-    if ("月份" in joined or "month" in joined) and (
-        "销量" in joined or "sales" in joined or "units" in joined or "销售额" in joined
+    if "month" in joined and (
+        "sales" in joined or "units" in joined or "revenue" in joined
     ):
         return "monthly"
     return None

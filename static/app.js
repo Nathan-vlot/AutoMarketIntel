@@ -31,17 +31,15 @@ let platformUrlRows = [{ url: "", label: "", notes: "" }];
 const colors = ["#2563eb", "#f97316", "#16a34a", "#9333ea", "#dc2626", "#0891b2", "#ca8a04", "#be123c"];
 const categoryImageRefreshes = new Set();
 const scoreWeightLabels = {
-  demand: "\u9500\u91cf",
-  revenue: "\u9500\u552e\u989d",
+  demand: "市场需求（月销量）",
+  revenue: "销售额空间",
   bsr: "BSR",
-  profit: "\u5229\u6da6",
-  review_barrier: "\u8bc4\u8bba\u58c1\u5792",
-  seller_competition: "\u7ade\u54c1\u5356\u5bb6\u6570",
-  fitment: "\u9002\u914d\u8f66\u578b",
-  lane: "\u6539\u88c5\u8d5b\u9053",
-  keyword: "\u5173\u952e\u8bcd\u8d8b\u52bf",
-  manual: "\u4eba\u5de5\u5224\u65ad",
+  profit: "价格/利润空间",
+  review_barrier: "评论壁垒",
+  seller_competition: "卖家竞争",
+  keyword: "关键词需求",
 };
+const amazonScoreKeys = ["demand", "revenue", "bsr", "profit", "review_barrier", "seller_competition", "keyword"];
 
 async function api(url, options = {}) {
   const res = await fetch(url, options);
@@ -1193,34 +1191,45 @@ function renderCategoryLibrary() {
     { key: "analysis_period", label: "分析周期" },
     { key: "monthly_sales", label: "月销量" },
     { key: "monthly_revenue", label: "月销售额" },
+    { key: "sample_cr3", label: "样本CR3", render: (r) => r.sample_cr3 == null ? "" : `${fmt(r.sample_cr3)}%` },
+    { key: "effective_sample_count", label: "有效样本" },
     { key: "avg_price", label: "平均价格" },
     { key: "product_count", label: "product_count" },
     { key: "brand_count", label: "brand_count" },
     { key: "seller_count", label: "seller_count" },
     { key: "opportunity_score", label: "市场机会评分" },
     { key: "related_asin_count", label: "关联ASIN" },
-    { key: "product_library_match_count", label: "product_library_match_count" },
+    { key: "product_library_match_count", label: "产品库匹配ASIN" },
+    { key: "top5_notice", label: "Top5补样提醒", render: (r) => {
+      const ok = Number(r.top5_missing_count || 0) <= 0;
+      return `<span class="statusBadge ${ok ? "ok" : "warn"}">${esc(r.top5_notice || (ok ? "Top5已补齐" : "需补Top5"))}</span>`;
+    } },
     { key: "suspect_sample_count", label: "疑似错类" },
     { key: "review_sample_count", label: "review_sample_count" },
     { key: "status", label: "状态" },
     { key: "updated_at", label: "更新时间" },
-    { key: "_category_actions", label: "操作", render: (r) => `<button data-action="category-detail" data-category-id="${esc(r.id)}">详情</button>` },
+    { key: "_category_actions", label: "操作", render: (r) => `<div class="tableActionGroup">
+      <button data-action="category-detail" data-category-id="${esc(r.id)}">详情</button>
+      <button class="secondary" data-action="category-detail" data-category-id="${esc(r.id)}" data-category-tab="asin">看排行</button>
+    </div>` },
   ]);
   document.querySelectorAll('[data-action="category-detail"]').forEach((btn) => {
-    btn.addEventListener("click", () => openCategoryDetail(btn.dataset.categoryId));
+    btn.addEventListener("click", () => openCategoryDetail(btn.dataset.categoryId, btn.dataset.categoryTab || "overview"));
   });
 }
 
 function categoryMetricCards(category) {
   const items = [
-    ["Metric", category.monthly_sales],
+    ["月销量", category.monthly_sales],
     ["月销售额", category.monthly_revenue],
+    ["样本CR3", category.sample_cr3 == null ? "" : `${fmt(category.sample_cr3)}%`],
+    ["有效样本GMV", category.effective_sample_revenue],
     ["平均价格", category.avg_price],
-    ["Metric", category.product_count],
-    ["Metric", category.brand_count],
-    ["Metric", category.seller_count],
-    ["Metric", category.growth_rate ? `${fmt(category.growth_rate)}%` : ""],
-    ["Metric", category.market_concentration ? `${fmt(category.market_concentration)}%` : ""],
+    ["样本数", category.product_count],
+    ["品牌数", category.brand_count],
+    ["卖家数", category.seller_count],
+    ["增长率", category.growth_rate ? `${fmt(category.growth_rate)}%` : ""],
+    ["头部集中度", category.market_concentration ? `${fmt(category.market_concentration)}%` : ""],
   ];
   return `<div class="categoryMetrics">${items.map(([label, value]) => `<div><span>${esc(fmt(value))}</span><label>${esc(label)}</label></div>`).join("")}</div>`;
 }
@@ -1291,6 +1300,12 @@ function showCategorySubTab(name) {
 function renderCategoryDetail(data, activeSubtab = "overview") {
   state.current_category = data;
   const c = data.category || {};
+  const cr3 = data.sample_cr3_metrics || {};
+  const cr3Top3 = (cr3.sample_cr3_top3_asins || []).map((row) => ({
+    asin: row.asin,
+    monthly_revenue: row.monthly_revenue,
+    revenue_share: row.revenue_share == null ? "" : `${fmt(row.revenue_share * 100)}%`,
+  }));
   const productMatchAsins = new Set((data.product_matches || []).map((row) => String(row.asin || "").toUpperCase()));
   const unlinkedRelatedAsins = (data.related_asins || []).filter((row) => !productMatchAsins.has(String(row.asin || "").toUpperCase()));
   document.getElementById("categoryDetailTitle").textContent = `${c.category_name || "品类"} 详情`;
@@ -1303,6 +1318,15 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
       ${chartCard("销售额趋势", lineChart(data.trend || [], "period", [{ key: "monthly_revenue", label: "月销售额", color: "#16a34a" }]))}
       ${chartCard("Listing 集中度 Top ASIN", barChart(data.related_asins || [], "asin", "sales_proportion", { limit: 10, percent: true }))}
       ${chartCard("价格带销量", barChart(data.price_bands || [], "price_band", "sales", { limit: 12 }))}
+    </div>
+    <div class="noteBox">
+      <strong>样本 CR3</strong>
+      <p>${esc(cr3.sample_cr3_note || "有效样本月销售额 Top3 ASIN 合计 / 有效样本总月销售额")}：${cr3.sample_cr3 == null ? "暂无可计算数据" : `${fmt(cr3.sample_cr3)}%`}；有效样本 ${esc(cr3.effective_sample_count || 0)} 个。</p>
+      ${table(cr3Top3, [
+        { key: "asin", label: "Top3 ASIN" },
+        { key: "monthly_revenue", label: "月销售额" },
+        { key: "revenue_share", label: "有效样本占比" },
+      ])}
     </div>
     <div class="noteBox"><strong>机会判断备注</strong><p>${esc(c.opportunity_notes || "")}</p></div>
   `;
@@ -1383,8 +1407,9 @@ function renderCategoryDetail(data, activeSubtab = "overview") {
       { key: "_detail", label: "详情" },
       { key: "_actions", label: "趋势" },
     ])}
-    <h3>报告内 ASIN（未在产品库中）</h3>
-    ${table(unlinkedRelatedAsins, [
+    <h3>报告内 ASIN 排行（Top5候选在前，其它沉底参考）</h3>
+    ${table(data.related_asins || [], [
+      { key: "sample_bucket", label: "样本层级", render: (r) => `<span class="statusBadge ${r.sample_bucket === "Top5候选" ? "ok" : "warn"}">${esc(r.sample_bucket || "沉底参考")}</span>` },
       { key: "ranking", label: "排名" },
       { key: "asin", label: "ASIN", render: (r) => `<div class="asinWithThumb"><span>${esc(r.asin)}</span>${imageThumb(r.image_url, r.asin)}</div>` },
       { key: "sample_quality_status", label: "样本判断", render: sampleQualityBadge },
@@ -2400,7 +2425,7 @@ function renderAnalysisItems(items) {
 }
 
 function collectScoreWeights() {
-  const weights = {};
+  const weights = { fitment: 0, lane: 0, manual: 0 };
   document.querySelectorAll(".scoreWeightInput").forEach((input) => {
     weights[input.dataset.key] = Number(input.value || 0);
   });
@@ -2423,7 +2448,7 @@ function renderScoreControls() {
   const weights = state.score_weights || {};
   const host = document.getElementById("scoreWeights");
   if (!host) return;
-  host.innerHTML = Object.keys(scoreWeightLabels).map((key) => {
+  host.innerHTML = amazonScoreKeys.map((key) => {
     const value = weights[key] ?? "";
     return `<label class="scoreWeightRow">
       <span>${esc(scoreWeightLabels[key])}</span>
@@ -2440,18 +2465,15 @@ function renderScorePreview() {
   host.innerHTML = table((state.ranking || []).slice(0, 30), [
     { key: "opportunity_score", label: "总分" },
     { key: "asin", label: "ASIN" },
-    { key: "custom_name", label: "custom_name" },
+    { key: "custom_name", label: "产品" },
     { key: "brand", label: "品牌" },
-    { key: "demand_score", label: "demand_score" },
+    { key: "demand_score", label: "市场需求" },
     { key: "revenue_score", label: "销售额" },
     { key: "bsr_score", label: "BSR" },
-    { key: "profit_score", label: "利润" },
+    { key: "profit_score", label: "价格/利润" },
     { key: "review_barrier_score", label: "评论壁垒" },
     { key: "seller_competition_score", label: "卖家竞争" },
-    { key: "fitment_score", label: "车型适配" },
-    { key: "lane_score", label: "赛道" },
-    { key: "keyword_score", label: "keyword_score" },
-    { key: "manual_score", label: "人工" },
+    { key: "keyword_score", label: "关键词需求" },
   ]);
 }
 

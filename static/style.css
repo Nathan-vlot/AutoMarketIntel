@@ -957,6 +957,24 @@ button.danger:hover {
   background: #dcfce7;
   color: #166534;
 }
+.statusBadge {
+  display: inline-block;
+  min-width: 72px;
+  text-align: center;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.statusBadge.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.statusBadge.ok {
+  background: #dcfce7;
+  color: #166534;
+}
 .tableActionGroup {
   display: flex;
   flex-wrap: nowrap;

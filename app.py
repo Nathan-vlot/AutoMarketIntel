@@ -20,7 +20,6 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-from rapidocr_onnxruntime import RapidOCR
 import uvicorn
 
 
@@ -38,7 +37,17 @@ DB_PATH = DATA_DIR / "product_selection.sqlite"
 CANONICAL_DB_PATH = DATA_DIR / "database" / "automarketintel.sqlite"
 REPORT_PATH = EXPORT_DIR / f"AutoMarketIntel_Master_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
 
-for folder in [DATA_DIR, UPLOAD_DIR, CACHE_DIR, UNMATCHED_DIR, OUTPUT_DIR, EXPORT_DIR, CATEGORY_REPORT_DIR]:
+for folder in [
+    DATA_DIR,
+    UPLOAD_DIR,
+    CACHE_DIR,
+    UNMATCHED_DIR,
+    OUTPUT_DIR,
+    EXPORT_DIR,
+    ARCHIVE_DIR,
+    CATEGORY_REPORT_DIR,
+    CANONICAL_DB_PATH.parent,
+]:
     folder.mkdir(parents=True, exist_ok=True)
 
 if DB_PATH.exists() and not CANONICAL_DB_PATH.exists():
@@ -54,7 +63,7 @@ NOTE_SHEETS = {"note", "notes"}
 EXCEL_EXTS = {".xlsx", ".xls", ".csv"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
-_ocr_engine: RapidOCR | None = None
+_ocr_engine: Any | None = None
 
 
 def now() -> str:
@@ -958,6 +967,37 @@ def annotate_related_asin_quality(category: dict[str, Any], rows: list[dict[str,
     return annotated
 
 
+def top5_sample_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    valid: list[dict[str, Any]] = []
+    rest: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        relation_status = str(item.get("relation_status") or "").lower()
+        manually_excluded = any(word in relation_status for word in ["忽略", "错类", "剔除", "remove", "ignore"])
+        quality_score = number(item.get("sample_quality_score")) or 0
+        core_ok = bool(str(item.get("asin") or "").strip())
+        if core_ok and not manually_excluded and quality_score < 70:
+            valid.append(item)
+        else:
+            rest.append(item)
+
+    valid = sorted(valid, key=lambda r: (number(r.get("ranking")) or 999999, -(number(r.get("monthly_sales")) or 0)))
+    top5_asins = {str(row.get("asin") or "").upper() for row in valid[:5]}
+    ordered = []
+    for row in valid[:5]:
+        item = dict(row)
+        item["sample_bucket"] = "Top5候选"
+        item["sample_bucket_order"] = 0
+        ordered.append(item)
+    for row in [*valid[5:], *rest]:
+        item = dict(row)
+        item["sample_bucket"] = "沉底参考"
+        item["sample_bucket_order"] = 1
+        item["top5_candidate_duplicate"] = str(item.get("asin") or "").upper() in top5_asins
+        ordered.append(item)
+    return ordered
+
+
 def col_value(row: pd.Series, *names: str) -> Any:
     wanted = {n.strip().lower() for n in names}
     for col in row.index:
@@ -1193,6 +1233,42 @@ def top_group_share(rows: list[dict[str, Any]], group_key: str, value_key: str =
         key = str(row.get(group_key) or "").strip() or "Unknown"
         grouped[key] = grouped.get(key, 0) + (number(row.get(value_key)) or 0)
     return sum(sorted(grouped.values(), reverse=True)[:n]) / total
+
+
+def is_effective_category_sample(row: dict[str, Any]) -> bool:
+    relation_status = str(row.get("relation_status") or "").lower()
+    manually_excluded = any(
+        word in relation_status
+        for word in ["忽略", "错类", "剔除", "remove", "ignore"]
+    )
+    quality_score = number(row.get("sample_quality_score")) or 0
+    revenue = number(row.get("monthly_revenue")) or 0
+    return bool(str(row.get("asin") or "").strip()) and not manually_excluded and quality_score < 70 and revenue > 0
+
+
+def sample_revenue_cr3(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    effective = [dict(row) for row in rows if is_effective_category_sample(row)]
+    effective = sorted(effective, key=lambda row: number(row.get("monthly_revenue")) or 0, reverse=True)
+    total_revenue = sum(number(row.get("monthly_revenue")) or 0 for row in effective)
+    top3 = effective[:3]
+    top3_revenue = sum(number(row.get("monthly_revenue")) or 0 for row in top3)
+    cr3 = (top3_revenue / total_revenue) if total_revenue else None
+    return {
+        "sample_cr3": round(cr3 * 100, 2) if cr3 is not None else None,
+        "sample_cr3_ratio": cr3,
+        "effective_sample_count": len(effective),
+        "effective_sample_revenue": total_revenue,
+        "sample_cr3_top3_revenue": top3_revenue,
+        "sample_cr3_top3_asins": [
+            {
+                "asin": row.get("asin"),
+                "monthly_revenue": number(row.get("monthly_revenue")) or 0,
+                "revenue_share": ((number(row.get("monthly_revenue")) or 0) / total_revenue) if total_revenue else None,
+            }
+            for row in top3
+        ],
+        "sample_cr3_note": "有效样本月销售额 Top3 ASIN 合计 / 有效样本总月销售额",
+    }
 
 
 def main_price_band_from_related(rows: list[dict[str, Any]]) -> str:
@@ -2324,9 +2400,16 @@ def import_excel(path: Path) -> dict[str, Any]:
     return rows
 
 
-def ocr_engine() -> RapidOCR:
+def ocr_engine() -> Any:
     global _ocr_engine
     if _ocr_engine is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"OCR engine unavailable on this computer: {exc}",
+            ) from exc
         _ocr_engine = RapidOCR()
     return _ocr_engine
 
@@ -3005,16 +3088,16 @@ def latest_by_asin(rows: list[dict[str, Any]], date_key: str = "created_at") -> 
 
 
 DEFAULT_SCORE_WEIGHTS: dict[str, float] = {
-    "demand": 22,
-    "revenue": 12,
-    "bsr": 14,
-    "profit": 16,
-    "review_barrier": 8,
-    "seller_competition": 8,
-    "fitment": 7,
-    "lane": 5,
+    "demand": 25,
+    "revenue": 25,
+    "bsr": 15,
+    "profit": 10,
+    "review_barrier": 10,
+    "seller_competition": 10,
+    "fitment": 0,
+    "lane": 0,
     "keyword": 5,
-    "manual": 3,
+    "manual": 0,
 }
 
 SCORE_WEIGHT_LABELS: dict[str, str] = {
@@ -4330,7 +4413,11 @@ def category_list():
     }
     for row in categories:
         related_rows = annotate_related_asin_quality(row, related_by_category.get(row["id"], []))
+        row.update(sample_revenue_cr3(related_rows))
         row["product_library_match_count"] = len(product_category_matches(row, related_rows))
+        row["top5_fill_count"] = min(5, row["product_library_match_count"])
+        row["top5_missing_count"] = max(0, 5 - row["product_library_match_count"])
+        row["top5_notice"] = "Top5已补齐" if row["top5_missing_count"] == 0 else f"还差 {row['top5_missing_count']} 个ASIN"
         row["suspect_sample_count"] = sum(1 for item in related_rows if item.get("sample_quality_status") == "疑似错类")
         row["review_sample_count"] = sum(1 for item in related_rows if item.get("sample_quality_status") == "需人工复核")
     return {
@@ -4375,13 +4462,16 @@ def category_detail(category_id: int):
     )
     related_asins = normalize_related_asin_proportions(related_asins)
     related_asins = annotate_related_asin_quality(rows[0], related_asins)
+    cr3_metrics = sample_revenue_cr3(related_asins)
+    related_asins = top5_sample_rows(related_asins)
     trend = query("select * from category_trend where category_id=? order by period", (category_id,))
     product_matches = product_category_matches(rows[0], related_asins)
     brands = query("select * from category_brand_concentration where category_id=? order by coalesce(ranking, 999999)", (category_id,))
     sellers = query("select * from category_seller_concentration where category_id=? order by coalesce(ranking, 999999)", (category_id,))
     price_bands = query("select * from category_price_band where category_id=? order by id", (category_id,))
     return {
-        "category": rows[0],
+        "category": {**rows[0], **cr3_metrics},
+        "sample_cr3_metrics": cr3_metrics,
         "decision_layer": build_decision_layer(rows[0], trend, related_asins, product_matches, brands, sellers, price_bands),
         "trend": trend,
         "related_asins": related_asins,
