@@ -7,6 +7,15 @@
   <link rel="stylesheet" href="/static/style.css?v=20260617-universal-platform" />
 </head>
 <body>
+  <div id="authOverlay" class="authOverlay hidden">
+    <form id="authForm" class="authPanel">
+      <div class="authTitle">后台访问</div>
+      <div class="authUser">用户 Nathan</div>
+      <input id="authPassword" type="password" autocomplete="current-password" placeholder="输入访问密码" required />
+      <button type="submit">进入后台</button>
+      <p id="authResult" class="hint compactHint"></p>
+    </form>
+  </div>
   <div id="sidebarHoverZone" class="sidebarHoverZone"></div>
   <aside class="sidebar">
     <button id="btnToggleSidebar" class="sidebarToggle" type="button" title="隐藏侧边栏">‹</button>
@@ -31,7 +40,7 @@
       </div>
       <div class="actions">
         <button id="btnRefresh">刷新</button>
-        <button id="btnExport">导出主控表 Excel</button>
+        <button id="btnLogout" class="secondary" type="button">退出</button>
       </div>
     </header>
 
@@ -297,6 +306,7 @@
         <button>保存修正</button>
       </form>
       </div>
+      <div id="asinV1MissingData" class="asinMissingData"></div>
       <pre id="productEditResult"></pre>
       <section class="fitmentSection">
         <div class="detailHeader compactHeader">
@@ -567,27 +577,67 @@
 
     <section id="tab-scoring" class="panel hidden">
       <h2>Amazon评分体系</h2>
-      <p class="hint">这里只放 Amazon 自动评分层：市场需求、销售额空间、BSR、价格/利润、评论壁垒、卖家竞争和关键词需求。车型、改装策略、痛点机会分等会议后再接入，不在这里混算。</p>
-      <div class="inlineForm">
-        <input id="scoreVersion" placeholder="评分版本名，如 amazon-v1" />
-        <input id="scoreNotes" placeholder="备注，如 Top5取样、剔除重复同款、加重销售额空间" />
-        <button id="btnSaveScore">保存Amazon评分版本</button>
+      <p class="hint">Amazon Opportunity Score 用于判断改装细分品类在亚马逊上的数据机会。Modification Strategy Score 后续单独处理，车型库、平台库、发动机库继续作为战略资产保留，不参与 Amazon 自动分。</p>
+      <div id="amazonScoreStandardSummary" class="scoreStandardSummary"></div>
+      <h3>Amazon Opportunity Score 整体排行</h3>
+      <div class="inlineForm compact scoreRankingToolbar">
+        <select id="scoreRankingVersion"></select>
+        <button id="btnLoadScoreRanking" type="button">切换评分版本</button>
       </div>
-      <div id="scoreWeights" class="scoreWeights"></div>
-      <h3>当前评分预览</h3>
+      <p id="scoreRankingHint" class="hint compactHint"></p>
       <div id="scorePreviewTable"></div>
+      <h3>Amazon评分版本历程</h3>
+      <div id="scoreStandardVersionTable"></div>
+      <h3>样品评分记录</h3>
+      <form id="scoreSampleForm" class="gridForm scoreSampleForm">
+        <input type="hidden" name="score_version" value="V1.0" />
+        <label><span>样品类型</span><select name="sample_type"><option value="category">细分品类</option><option value="asin">ASIN样品</option><option value="keyword">关键词样品</option></select></label>
+        <label><span>样品编号/关键词</span><input name="sample_ref" placeholder="Category ID / ASIN / keyword" /></label>
+        <label class="wideField"><span>样品名称</span><input name="sample_name" placeholder="改装细分品类名称或样品名称" /></label>
+        <label><span>市场需求 0-30</span><input name="demand_strength_score" type="number" min="0" max="30" step="0.1" /></label>
+        <label><span>销售额空间 0-25</span><input name="revenue_potential_score" type="number" min="0" max="25" step="0.1" /></label>
+        <label><span>品类进入机会 0-30</span><input name="category_entry_opportunity_score" type="number" min="0" max="30" step="0.1" /></label>
+        <label><span>竞争进入难度 0-15</span><input name="competition_entry_score" type="number" min="0" max="15" step="0.1" /></label>
+        <label class="wideField"><span>评分备注</span><textarea name="scoring_notes" placeholder="记录样品判断依据，后续样本量增加后用于校准阈值"></textarea></label>
+        <button>保存样品评分记录</button>
+      </form>
+      <div id="scoreSampleTable"></div>
       <pre id="scoreResult"></pre>
-      <h3>评分历史</h3>
+      <h3>V0.1 Legacy历史评分</h3>
       <div id="scoreHistoryTable"></div>
     </section>
+    <div id="scoreStandardModal" class="modalOverlay hidden">
+      <div class="modalPanel scoreStandardModalPanel">
+        <div class="modalHeader">
+          <div>
+            <h3 id="scoreStandardModalTitle">评分标准</h3>
+            <p id="scoreStandardModalHint" class="hint compactHint"></p>
+          </div>
+          <button id="btnCloseScoreStandardModal" type="button" class="secondary">关闭</button>
+        </div>
+        <div id="scoreStandardModalBody"></div>
+      </div>
+    </div>
     <section id="tab-files" class="panel hidden">
       <h2>文件库</h2>
+      <h3>数据库备份</h3>
+      <div class="databaseBackupBox">
+        <div>
+          <strong>SQLite 数据库备份</strong>
+          <p class="hint compactHint">导出为带时间戳的 .sqlite 文件。导入是整库恢复，会先自动备份当前数据库，并需要二次确认。</p>
+        </div>
+        <button id="btnExportDatabase" type="button">导出数据库备份</button>
+        <input id="databaseBackupInput" type="file" accept=".sqlite,.db,.sqlite3" />
+        <button id="btnCheckDatabaseBackup" type="button" class="secondary">校验备份文件</button>
+        <button id="btnImportDatabaseBackup" type="button" class="danger">导入并恢复数据库</button>
+      </div>
+      <pre id="databaseBackupResult"></pre>
       <h3>上传文件</h3>
       <div id="fileTable"></div>
     </section>
   </main>
 
-  <script src="/static/app.js?v=v0.5-stable"></script>
+  <script src="/static/app.js?v=asin-v1-missing-data"></script>
 </body>
 </html>
 

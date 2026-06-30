@@ -1,6 +1,6 @@
 # AutoMarketIntel Data Dictionary
 
-This document defines the v0.2 target SQLite schema. The database layer uses English table and column names. Chinese display names can be used in the web UI and Excel exports.
+This document defines the v0.2 target SQLite schema. The database layer uses English table and column names. Chinese display names can be used in the web UI and documentation.
 
 ## products
 

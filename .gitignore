@@ -7,6 +7,7 @@ __pycache__/
 *$py.class
 
 # Local runtime data
+data/auth_config.json
 data/cache_inbox/
 data/uploads/*
 data/exports/*

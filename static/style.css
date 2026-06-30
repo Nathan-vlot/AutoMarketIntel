@@ -5,6 +5,45 @@ body {
   color: #1f2937;
   background: #f4f6f8;
 }
+.authOverlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.52);
+  z-index: 200;
+}
+.authPanel {
+  width: min(360px, 100%);
+  background: #ffffff;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.22);
+  padding: 24px;
+}
+.authTitle {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: #172033;
+}
+.authUser {
+  color: #64748b;
+  margin-bottom: 18px;
+}
+.authPanel input {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.authPanel button {
+  width: 100%;
+}
+.authPanel .hint {
+  min-height: 20px;
+  margin-top: 12px;
+}
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -678,6 +717,169 @@ button.secondary:hover {
 .scoreWeights button {
   align-self: end;
 }
+.asinMissingData {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #facc15;
+  border-radius: 8px;
+  background: #fffbeb;
+}
+.missingHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.missingHeader h3 {
+  margin: 0 0 6px;
+}
+.completionBar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #fde68a;
+  margin-bottom: 12px;
+}
+.completionBar span {
+  display: block;
+  height: 100%;
+  background: #16a34a;
+}
+.missingDimensionGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.missingDimension {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #ffffff;
+}
+.missingDimension span {
+  color: #64748b;
+  font-size: 12px;
+}
+.missingList {
+  display: grid;
+  gap: 8px;
+}
+.missingItem {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  background: #ffffff;
+}
+.missingItem > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.missingItem span,
+.missingItem small {
+  color: #64748b;
+}
+.missingItem p {
+  color: #374151;
+}
+.scoreStandardSummary {
+  margin: 12px 0 18px;
+  padding: 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.scoreStandardHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.scoreStandardHeader h3 {
+  margin: 0 0 6px;
+}
+.scoreDimensionGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  gap: 10px;
+}
+.scoreDimensionTile {
+  display: grid;
+  gap: 4px;
+  min-height: 88px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+.scoreDimensionTile strong {
+  font-size: 20px;
+  color: #2563eb;
+}
+.scoreDimensionTile span {
+  font-weight: 700;
+}
+.scoreDimensionTile small {
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+.scoreSampleForm {
+  margin-bottom: 14px;
+}
+.scoreStandardModalPanel {
+  width: min(1080px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+}
+.scoreStandardMeta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.scoreStandardMeta > div {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.scoreStandardMeta span {
+  color: #64748b;
+  font-size: 12px;
+}
+.standardNode {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+}
+.standardNode.depth1,
+.standardNode.depth2 {
+  margin-left: 14px;
+  background: #f8fafc;
+}
+.standardNodeTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.standardNodeTitle span {
+  color: #2563eb;
+  font-weight: 700;
+}
 .dangerBox {
   background: #fff7ed;
   border: 1px solid #fed7aa;
@@ -695,6 +897,17 @@ button.secondary:hover {
 .dangerBox[open] input {
   margin: 8px 8px 0 0;
   max-width: 360px;
+}
+.databaseBackupBox {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto minmax(220px, 320px) auto auto;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0 12px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
 }
 button.danger {
   background: #dc2626;
@@ -1502,6 +1715,8 @@ td {
   .tab { min-width: 100px; text-align: center; }
   main { margin-left: 0; padding: 14px; }
   .topbar, .uploadBox, .cacheBox { grid-template-columns: 1fr; display: grid; }
-  .kpis, .categoryMetrics, .decisionGrid, .dashboardGrid, .gridForm, .chartGrid, .inlineForm, .dangerBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights, .vehicleJumpBar, .vehicleDetailHeader, .vehicleStats, .vehicleColumnBrowser, .fitmentCascade { grid-template-columns: 1fr; }
+  .kpis, .categoryMetrics, .decisionGrid, .dashboardGrid, .gridForm, .chartGrid, .inlineForm, .dangerBox, .databaseBackupBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights, .scoreDimensionGrid, .scoreStandardMeta, .missingDimensionGrid, .vehicleJumpBar, .vehicleDetailHeader, .vehicleStats, .vehicleColumnBrowser, .fitmentCascade { grid-template-columns: 1fr; }
+  .missingHeader, .missingItem > div { display: grid; }
+  .scoreStandardHeader { display: grid; }
   .textPasteForm textarea { grid-column: 1; }
 }

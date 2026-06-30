@@ -1,5 +1,27 @@
 # AutoMarketIntel Version Log
 
+## Backup Export Cleanup
+
+Date: 2026-06-30
+
+Scope:
+
+- Removed the master Excel export workflow from the active system.
+- Removed Excel-generating backup endpoints.
+- Kept Excel/CSV upload parsing for SellerSprite, Keepa, and category report imports.
+- SQLite remains the source of truth; full backups are manual project-folder archives.
+- Added timestamped SQLite database backup export, backup validation, and guarded full-database restore.
+
+## v0.6 Stable Requirements Backlog
+
+Date: 2026-06-29
+
+Scope:
+
+- Recorded the pending fixed-bucket monthly sales scoring standard for market demand.
+- No runtime scoring logic was changed.
+- See `docs/SCORING_STANDARDS.md` for the archived requirement and current-system comparison.
+
 ## v0.5 Stable
 
 Date: 2026-06-29
@@ -60,9 +82,9 @@ Date: 2026-06-05
 
 Scope:
 
-- Simplified backup structure to `data/database`, `data/exports`, and `data/uploads`.
+- Simplified backup structure to `data/database` and `data/uploads`.
 - Removed the requirement to keep old backup archives after user confirmed they are not needed.
-- Kept default workflow focused on Excel export; full project backups are manual date-named folder archives.
+- Current workflow uses SQLite as the system source of truth; full project backups are manual date-named folder archives.
 
 ## v0.1 Stable
 

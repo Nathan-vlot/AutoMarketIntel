@@ -7,6 +7,10 @@
   core_data: [],
   score_history: [],
   score_weights: {},
+  score_standards: [],
+  score_samples: [],
+  score_ranking: [],
+  selected_score_version: "V1.0",
   categories: [],
   vehicle_library: [],
   vehicles: [],
@@ -40,16 +44,235 @@ const scoreWeightLabels = {
   keyword: "关键词需求",
 };
 const amazonScoreKeys = ["demand", "revenue", "bsr", "profit", "review_barrier", "seller_competition", "keyword"];
+const scoreZh = {
+  "Amazon Opportunity Score": "Amazon Opportunity Score",
+  V1_0_PURPOSE: "用于判断改装细分品类在亚马逊上的数据机会，尽量自动计算。",
+  V1_0_STRATEGY_NOTE: "Modification Strategy Score 用于判断改装战略机会，车型库、平台库、发动机库作为核心支撑资产，后续人工判断，不参与 Amazon 自动分。",
+  V1_0_PENDING: "V1.0先建立一级维度和样品记录入口；具体阈值后续样本量增加后校准。",
+  V1_0_PURPOSE: "用于判断改装细分品类在亚马逊上的数据机会，尽量自动计算。",
+  V1_0_STRATEGY_NOTE: "Modification Strategy Score 用于判断改装战略机会，车型库、平台库、发动机库作为核心支撑资产，后续人工判断，不参与 Amazon 自动分。",
+  demand_strength_score: "市场需求",
+  revenue_potential_score: "销售额空间",
+  category_entry_opportunity_score: "改装细分品类进入机会",
+  competition_entry_score: "竞争进入难度",
+  monthly_sales_score: "月销量表现",
+  bsr_stability_score: "BSR 稳定性",
+  sales_trend_score: "销量趋势",
+  keyword_demand_score: "关键词需求",
+  keyword_search_volume_score: "核心关键词搜索量",
+  avg_revenue_per_valid_asin_score: "有效ASIN平均月销售额",
+  median_revenue_per_valid_asin_score: "有效ASIN月销售额中位数",
+  top5_revenue_performance_score: "Top5销售额表现",
+  price_value_score: "客单价价值分",
+  low_review_high_revenue_score: "低评论高销售机会点",
+  new_listing_sales_score: "新品出单能力",
+  asin_cr4_revenue_score: "CR4头部商品集中度",
+  rating_health_score: "商品评分",
+  ad_competition_score: "广告竞争强度",
+  monthly_sales_performance: "月销量表现",
+  bsr_stability: "BSR 稳定性",
+  sales_trend: "销量趋势",
+  keyword_demand: "关键词需求",
+  core_keyword_search_volume: "核心关键词搜索量",
+  keyword_richness: "关键词丰富度",
+  keyword_precision: "关键词精准度",
+  demand: "市场需求/月销量相对分",
+  revenue: "销售额空间相对分",
+  bsr: "BSR相对分",
+  profit: "价格/利润空间",
+  review_barrier: "评论壁垒",
+  seller_competition: "卖家竞争",
+  keyword: "关键词需求",
+  active_baseline: "当前基准版本",
+  legacy_reference: "历史参考版本",
+  monthly_sales_gte_1000: ">= 1,000 件/月",
+  monthly_sales_700_999: "700 - 999 件/月",
+  monthly_sales_500_699: "500 - 699 件/月",
+  monthly_sales_300_499: "300 - 499 件/月",
+  monthly_sales_200_299: "200 - 299 件/月",
+  monthly_sales_100_199: "100 - 199 件/月",
+  monthly_sales_50_99: "50 - 99 件/月",
+  monthly_sales_20_49: "20 - 49 件/月",
+  monthly_sales_10_19: "10 - 19 件/月",
+  monthly_sales_lt_10: "< 10 件/月",
+  bsr_90d_stable_or_improving: "近90天BSR稳定/改善",
+  bsr_90d_stable_growth_minor_fluctuation: "近90天稳定增长，少数波动",
+  bsr_90d_continuous_large_fluctuation: "近90天连续，波动较大",
+  bsr_recorded_but_gaps_or_volatility: "BSR有记录，但断档/波动",
+  short_term_bsr_spike_then_decline: "短期BSR冲高回落",
+  no_valid_bsr_data: "无有效BSR数据",
+  quarterly_sales_clear_growth: "季度销量明显增长",
+  quarterly_sales_stable_slight_growth: "季度销量稳定小幅增长",
+  quarterly_sales_basically_stable: "季度销量基本稳定",
+  monthly_sales_visible_quarterly_insufficient: "月销明显，季度销量不足",
+  sales_significant_volatility: "销量波动明显",
+  quarterly_sales_declining: "季度销量下滑",
+  no_sales_trend_data: "无销量趋势数据",
+  sales_90d_clear_growth: "近90天销量明显增长",
+  sales_90d_stable_slight_growth: "近90天销量稳定小幅增长",
+  sales_90d_basically_stable: "近90天销量基本稳定",
+  sales_30d_visible_90d_insufficient: "近30天月销表现明显，但90天数据不足",
+  sales_90d_obvious_volatility_no_direction: "近90天销量波动明显，无明确方向",
+  sales_90d_declining: "近90天销量下滑",
+  bsr_90d_continuous_stable_and_improving: "近90天 BSR 持续稳定，且整体改善",
+  bsr_90d_mostly_continuous_stable_minor_fluctuation: "近90天 BSR 基本连续，整体稳定，少数正常波动",
+  bsr_recorded_many_gaps_or_obvious_volatility: "有 BSR 记录，但断档较多或波动明显",
+  keyword_volume_high_or_mid_high: "搜索量高/中高，有明确市场需求",
+  keyword_volume_average_stable: "搜索量一般，但有稳定搜索",
+  keyword_volume_low_or_unclear: "搜索量低或无明显搜索量",
+  more_than_3_effective_related_keywords: "3个以上有效相关关键词",
+  few_keywords_or_single_keyword_dependency: "相关关键词少，或依赖单一关键词",
+  effective_sample_ratio_gte_70: "有效样本比例 >= 70%",
+  effective_sample_ratio_below_standard: "有效样本比例不达标",
+  keyword_precision_gte_70: "关键词精准度 ≥70%",
+  keyword_precision_50_69: "关键词精准度 50%-69%",
+  keyword_precision_lt_50: "关键词精准度 <50%",
+  avg_revenue_gte_100000: "≥100000 USD/月",
+  avg_revenue_80000_99999: "80000-99999 USD/月",
+  avg_revenue_50000_79999: "50000-79999 USD/月",
+  avg_revenue_30000_49999: "30000-49999 USD/月",
+  avg_revenue_20000_29999: "20000-29999 USD/月",
+  avg_revenue_15000_19999: "15000-19999 USD/月",
+  avg_revenue_8000_14999: "8000-14999 USD/月",
+  avg_revenue_4000_7999: "4000-7999 USD/月",
+  avg_revenue_1500_3999: "1500-3999 USD/月",
+  avg_revenue_lt_1500: "<1500 USD/月",
+  median_revenue_gte_50000: "≥50000 USD/月",
+  median_revenue_30000_49999: "30000-49999 USD/月",
+  median_revenue_15000_29999: "15000-29999 USD/月",
+  median_revenue_8000_14999: "8000-14999 USD/月",
+  median_revenue_4000_7999: "4000-7999 USD/月",
+  median_revenue_1500_3999: "1500-3999 USD/月",
+  median_revenue_lt_1500: "<1500 USD/月",
+  top5_at_least_3_skus_revenue_gte_50000: "Top5 中 ≥3 个 SKU 月销售额 ≥50000",
+  top5_at_least_2_skus_revenue_gte_40000: "Top5 中 ≥2 个 SKU 月销售额 ≥40000",
+  top5_at_least_3_skus_revenue_gte_30000: "Top5 中 ≥3 个 SKU 月销售额 ≥30000",
+  top5_at_least_2_skus_revenue_gte_20000: "Top5 中 ≥2 个 SKU 月销售额 ≥20000",
+  top5_at_least_2_skus_revenue_gte_10000: "Top5 中 ≥2 个 SKU 月销售额 ≥10000",
+  top5_less_than_2_skus_revenue_gte_10000: "Top5 中不足 2 个 SKU ≥10000",
+  median_price_gte_150: "售价中位数 ≥150",
+  median_price_80_149: "售价中位数 80-149",
+  median_price_40_79: "售价中位数 40-79",
+  median_price_lt_40: "售价中位数 <40",
+  low_review_count_gte_3_revenue_gte_20000: "≥3 个低评论 ASIN，且月销售额 ≥20000",
+  low_review_count_gte_2_revenue_gte_20000: "≥2 个低评论 ASIN，且月销售额 ≥20000",
+  low_review_count_gte_2_revenue_gte_10000: "≥2 个低评论 ASIN，且月销售额 ≥10000",
+  low_review_count_1_revenue_gte_10000: "1 个低评论 ASIN，且月销售额 ≥10000",
+  low_review_has_sales_revenue_lt_10000: "有低评论 ASIN 出单，但月销售额 <10000",
+  no_low_review_high_revenue_asin: "无低评论高销售 ASIN",
+  new_listing_count_gte_3_revenue_gte_20000: "≥3 个新品 ASIN，且月销售额 ≥20000",
+  new_listing_count_gte_2_revenue_gte_20000: "≥2 个新品 ASIN，且月销售额 ≥20000",
+  new_listing_count_gte_2_revenue_gte_10000: "≥2 个新品 ASIN，且月销售额 ≥10000",
+  new_listing_count_1_revenue_gte_10000: "1 个新品 ASIN，且月销售额 ≥10000",
+  new_listing_with_sales_but_weak: "24个月内新品有出单，但销售额较弱",
+  new_listing_no_sales_or_missing_listing_age: "新品基本卖不动 / 无法识别新品数据",
+  asin_cr4_20_40_low_concentration_competitive: "20% ≤ CR4 < 40%：低集中竞争型",
+  asin_cr4_lt_20_fragmented_competitive: "CR4 < 20%：分散竞争型",
+  asin_cr4_40_70_low_concentration_oligopoly: "40% ≤ CR4 < 70%：低集中寡占",
+  asin_cr4_gte_70_high_concentration_oligopoly: "CR4 ≥ 70%：高集中寡占",
+  amazon_rating_gte_3_8_score_equals_rating: "Amazon Rating ≥3.8：直接按评分计分",
+  amazon_rating_lt_3_8: "Amazon Rating <3.8：0分",
+  acos_lt_10: "ACOS <10%",
+  acos_10_20: "ACOS 10%-20%",
+  acos_20_35: "ACOS 20%-35%",
+  acos_35_50: "ACOS 35%-50%",
+  acos_gt_50: "ACOS >50%",
+  no_ad_data: "暂无广告数据，默认5/10，并标记广告数据待补",
+  "Is demand sustained rather than a short-term ranking spike?": "需求是不是长期存在，而不是短期冲榜？",
+  "Are sales growing, stable, or declining?": "销量是增长、稳定，还是下滑？",
+  "effective_sample_count / original_sample_count": "有效样本数 / 原始样本数",
+};
+
+function scoreDisplay(value, fallback = "") {
+  const key = String(value || "");
+  return scoreZh[key] || fallback || key;
+}
+
+function formulaDisplay(value = "") {
+  const text = String(value || "");
+  if (!text) return "";
+  if (text.includes("Monthly sales performance")) return "月销量表现、BSR稳定性、销量趋势、关键词需求合计。";
+  if (text.includes("V1.0 establishes")) return scoreZh.V1_0_PENDING;
+  if (text.includes("current sample pool")) return "旧版按当前样本池做相对归一化，样本池变化会影响分数；不作为V1.0市场标准。";
+  return scoreDisplay(text);
+}
 
 async function api(url, options = {}) {
   const res = await fetch(url, options);
   if (!res.ok) {
     let detail = await res.text();
     try { detail = JSON.parse(detail).detail || detail; } catch {}
+    if (res.status === 401) showAuthOverlay(detail || "请先输入访问密码");
     throw new Error(detail || `HTTP ${res.status}`);
   }
   const type = res.headers.get("content-type") || "";
   return type.includes("application/json") ? res.json() : res.blob();
+}
+
+function showAuthOverlay(message = "") {
+  const overlay = document.getElementById("authOverlay");
+  const input = document.getElementById("authPassword");
+  const result = document.getElementById("authResult");
+  if (!overlay) return;
+  overlay.classList.remove("hidden");
+  if (result) result.textContent = message;
+  setTimeout(() => input?.focus(), 0);
+}
+
+function hideAuthOverlay() {
+  const overlay = document.getElementById("authOverlay");
+  const result = document.getElementById("authResult");
+  const input = document.getElementById("authPassword");
+  overlay?.classList.add("hidden");
+  if (result) result.textContent = "";
+  if (input) input.value = "";
+}
+
+async function initializeAuthenticatedApp() {
+  const res = await fetch("/api/auth/status");
+  const data = await res.json();
+  if (!data.authenticated) {
+    document.getElementById("status").textContent = "请输入访问密码后进入后台";
+    showAuthOverlay();
+    return;
+  }
+  hideAuthOverlay();
+  await loadDashboard();
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function filenameFromDisposition(disposition, fallback) {
+  const text = String(disposition || "");
+  const match = text.match(/filename="?([^"]+)"?/i);
+  return match ? match[1] : fallback;
+}
+
+async function saveBlobWithPicker(blob, filename) {
+  if (window.showSaveFilePicker) {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: filename,
+      types: [{
+        description: "SQLite database backup",
+        accept: { "application/vnd.sqlite3": [".sqlite"] },
+      }],
+    });
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    return { picked: true, filename };
+  }
+  downloadBlob(blob, filename);
+  return { picked: false, filename };
 }
 
 function esc(value) {
@@ -1169,12 +1392,12 @@ function renderAll() {
   renderCategoryLibrary();
   renderUploadTables();
   renderFiles();
-  renderScoreControls();
+  renderScoreStandards();
   renderScoreHistory();
 }
 
 function hoistModals() {
-  ["vehiclePickerModal", "platformFitmentModal", "vehicleEditModal", "vehicleLibraryPickerModal", "platformCreateModal"].forEach((id) => {
+  ["vehiclePickerModal", "platformFitmentModal", "vehicleEditModal", "vehicleLibraryPickerModal", "platformCreateModal", "scoreStandardModal"].forEach((id) => {
     const modal = document.getElementById(id);
     if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
   });
@@ -2166,6 +2389,50 @@ function monthlySalesTrendRows(rows) {
   return [...byMonth.values()].sort((a, b) => a.period.localeCompare(b.period));
 }
 
+function renderAsinV1MissingData(detail) {
+  const host = document.getElementById("asinV1MissingData");
+  if (!host) return;
+  const data = detail.v1_data_completeness || {};
+  const summary = data.summary || {};
+  const missing = data.missing_items || [];
+  const ready = Number(summary.ready_count || 0);
+  const total = Number(summary.required_count || 0);
+  const missingCount = Number(summary.missing_count || missing.length || 0);
+  const completion = Number(summary.completion_rate || 0);
+  const badgeClass = missingCount ? "warn" : "ok";
+  const missingHtml = missing.length
+    ? missing.map((item) => `
+        <div class="missingItem">
+          <div>
+            <strong>${esc(item.field_label || item.score_key)}</strong>
+            <span>${esc(item.dimension || "")} · ${esc(item.scope || "")} · ${esc(scoreDisplay(item.score_key, item.score_key))}</span>
+          </div>
+          <p>${esc(item.why || "")}</p>
+          <small>需要补充：${esc((item.field_keys || []).join(" / "))}</small>
+          <small>建议：${esc(item.how_to_fill || "")}</small>
+        </div>
+      `).join("")
+    : '<div class="empty">当前 ASIN 的 V1.0 必备数据已基本齐全；品类池层面的中位数、Top5、CR4 仍以关联细分品类样本池为准。</div>';
+  const dimensionsHtml = (data.dimensions || []).map((dim) => `
+    <div class="missingDimension">
+      <strong>${esc(dim.dimension)}</strong>
+      <span>${esc(dim.ready || 0)} 已有 / ${esc(dim.missing || 0)} 缺失</span>
+    </div>
+  `).join("");
+  host.innerHTML = `
+    <div class="missingHeader">
+      <div>
+        <h3>V1.0 单个 ASIN 数据完整度</h3>
+        <p class="hint compactHint">${esc(data.note || "按 Amazon Opportunity Score V1.0 检查该 ASIN 评分所需数据。")}</p>
+      </div>
+      <span class="statusBadge ${badgeClass}">${esc(ready)}/${esc(total)} 已具备 · 缺 ${esc(missingCount)} 项</span>
+    </div>
+    <div class="completionBar"><span style="width:${Math.max(0, Math.min(100, completion))}%"></span></div>
+    <div class="missingDimensionGrid">${dimensionsHtml}</div>
+    <div class="missingList">${missingHtml}</div>
+  `;
+}
+
 function renderProductDetail(detail) {
   state.current_product_detail = detail;
   pendingFitmentVehicleIds = new Set();
@@ -2173,6 +2440,7 @@ function renderProductDetail(detail) {
   fillProductEditForm(detail);
   renderFitments(detail);
   renderPlatformFitments(detail);
+  renderAsinV1MissingData(detail);
   const base = detail.library || {};
   const latestText = (detail.text_entries || [])[0] || {};
   const profit = [{ ...base, ...latestText }];
@@ -2433,14 +2701,10 @@ function collectScoreWeights() {
 }
 
 async function refreshScorePreview() {
-  const data = await api("/api/score/save-preview", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ weights: collectScoreWeights() }),
-  });
-  state.ranking = data.items || [];
-  state.score_weights = data.weights || state.score_weights || {};
-  renderRanking(state.ranking || [], document.getElementById("rankingMode").value || "opportunity");
+  const version = document.getElementById("scoreRankingVersion")?.value || state.selected_score_version || "V1.0";
+  const data = await api(`/api/score/ranking?version=${encodeURIComponent(version)}`);
+  state.selected_score_version = data.version || version;
+  state.score_ranking = data.items || [];
   renderScorePreview();
 }
 
@@ -2462,19 +2726,157 @@ function renderScoreControls() {
 function renderScorePreview() {
   const host = document.getElementById("scorePreviewTable");
   if (!host) return;
-  host.innerHTML = table((state.ranking || []).slice(0, 30), [
+  const rows = state.score_ranking || [];
+  const version = state.selected_score_version || "V1.0";
+  const hint = document.getElementById("scoreRankingHint");
+  if (hint) {
+    hint.textContent = version === "V0.1 Legacy"
+      ? "当前显示旧版 ASIN 相对归一化排行，仅作为历史参考。"
+      : "当前显示 V1.0 品类机会排行；部分阈值会在样本量增加后继续校准。";
+  }
+  if (version === "V0.1 Legacy") {
+    host.innerHTML = table(rows.slice(0, 50), [
+      { key: "opportunity_score", label: "总分" },
+      { key: "asin", label: "ASIN" },
+      { key: "custom_name", label: "产品" },
+      { key: "brand", label: "品牌" },
+      { key: "demand_score", label: "市场需求" },
+      { key: "revenue_score", label: "销售额" },
+      { key: "bsr_score", label: "BSR" },
+      { key: "profit_score", label: "价格/利润" },
+      { key: "review_barrier_score", label: "评论壁垒" },
+      { key: "seller_competition_score", label: "卖家竞争" },
+      { key: "keyword_score", label: "关键词需求" },
+    ]);
+    return;
+  }
+  host.innerHTML = table(rows.slice(0, 50), [
     { key: "opportunity_score", label: "总分" },
-    { key: "asin", label: "ASIN" },
-    { key: "custom_name", label: "产品" },
-    { key: "brand", label: "品牌" },
-    { key: "demand_score", label: "市场需求" },
-    { key: "revenue_score", label: "销售额" },
-    { key: "bsr_score", label: "BSR" },
-    { key: "profit_score", label: "价格/利润" },
-    { key: "review_barrier_score", label: "评论壁垒" },
-    { key: "seller_competition_score", label: "卖家竞争" },
-    { key: "keyword_score", label: "关键词需求" },
+    { key: "amazon_opportunity_grade", label: "评级" },
+    { key: "category_name", label: "细分品类", render: (r) => clippedText(r.category_name || r.category_name_en || "", 34) },
+    { key: "demand_strength_score", label: "市场需求" },
+    { key: "revenue_potential_score", label: "销售额空间" },
+    { key: "category_entry_opportunity_score", label: "品类进入机会" },
+    { key: "competition_entry_score", label: "竞争进入难度" },
+    { key: "avg_monthly_sales_per_valid_asin", label: "有效ASIN均月销" },
+    { key: "avg_revenue_per_valid_asin", label: "有效ASIN均月销额" },
+    { key: "median_revenue_per_valid_asin", label: "月销额中位数" },
+    { key: "asin_cr4_revenue_share", label: "ASIN CR4", render: (r) => r.asin_cr4_revenue_share == null ? "" : `${fmt(r.asin_cr4_revenue_share)}%` },
+    { key: "growth_rate", label: "增长率" },
+    { key: "valid_sample_count", label: "有效样本" },
+    { key: "raw_sample_count", label: "原始样本" },
+    { key: "score_note", label: "说明", render: (r) => clippedText(r.score_note, 46) },
   ]);
+}
+
+function scoreStandardByVersion(version) {
+  return (state.score_standards || []).find((row) => row.version === version) || null;
+}
+
+function standardRuleTable(rules = []) {
+  return table(rules, [
+    { key: "condition", label: "条件", render: (r) => scoreDisplay(r.condition) },
+    { key: "score", label: "分数" },
+  ]);
+}
+
+function renderStandardNode(node, depth = 0) {
+  const children = node.subdimensions || [];
+  const rules = node.rules || [];
+  return `<div class="standardNode depth${depth}">
+    <div class="standardNodeTitle">
+      <strong>${esc(scoreDisplay(node.key, node.name || ""))}</strong>
+      ${node.points != null ? `<span>${esc(node.points)}分</span>` : ""}
+    </div>
+    ${node.question ? `<p class="hint compactHint">${esc(scoreDisplay(node.question))}</p>` : ""}
+    ${node.formula ? `<p class="hint compactHint">公式：${esc(scoreDisplay(node.formula))}</p>` : ""}
+    ${node.formula_note ? `<p class="hint compactHint">${esc(formulaDisplay(node.formula_note))}</p>` : ""}
+    ${node.calibration_note ? `<p class="hint compactHint">当前规则标称2分，但已给出的规则只分配0-1分；后续实施前需要确认是否补充2分档。</p>` : ""}
+    ${rules.length ? standardRuleTable(rules) : ""}
+    ${children.map((child) => renderStandardNode(child, depth + 1)).join("")}
+  </div>`;
+}
+
+function openScoreStandardModal(version) {
+  const row = scoreStandardByVersion(version);
+  if (!row) return;
+  const standard = row.standard || {};
+  document.getElementById("scoreStandardModalTitle").textContent = `${row.title || "评分标准"} · ${row.version || ""}`;
+  document.getElementById("scoreStandardModalHint").textContent = row.version === "V1.0" ? scoreZh.V1_0_PURPOSE : (standard.purpose || row.notes || "");
+  const dims = standard.dimensions || [];
+  document.getElementById("scoreStandardModalBody").innerHTML = `
+    <div class="scoreStandardMeta">
+      <div><strong>${esc(row.status || "")}</strong><span>状态</span></div>
+      <div><strong>${esc(fmt(row.total_points || standard.total_points || ""))}</strong><span>总分</span></div>
+      <div><strong>${esc(row.updated_at || "")}</strong><span>更新时间</span></div>
+    </div>
+    ${standard.purpose ? `<p>${esc(row.version === "V1.0" ? scoreZh.V1_0_PURPOSE : standard.purpose)}</p>` : ""}
+    ${standard.separate_system_note ? `<p class="hint">${esc(scoreZh.V1_0_STRATEGY_NOTE)}</p>` : ""}
+    ${standard.note ? `<p class="hint">${esc(formulaDisplay(standard.note))}</p>` : ""}
+    ${dims.map((dim) => renderStandardNode(dim)).join("")}
+  `;
+  document.getElementById("scoreStandardModal").classList.remove("hidden");
+}
+
+function renderScoreStandards() {
+  const active = scoreStandardByVersion("V1.0") || (state.score_standards || [])[0] || {};
+  const standard = active.standard || {};
+  const select = document.getElementById("scoreRankingVersion");
+  if (select) {
+    const current = state.selected_score_version || "V1.0";
+    select.innerHTML = (state.score_standards || []).map((row) => (
+      `<option value="${esc(row.version)}"${row.version === current ? " selected" : ""}>${esc(row.version)} · ${esc(row.title || "")}</option>`
+    )).join("");
+  }
+  const summaryHost = document.getElementById("amazonScoreStandardSummary");
+  if (summaryHost) {
+    const dims = standard.dimensions || [];
+    summaryHost.innerHTML = `
+      <div class="scoreStandardHeader">
+        <div>
+          <h3>${esc(active.title || "Amazon Opportunity Score V1.0")}</h3>
+          <p class="hint compactHint">${esc(active.version === "V1.0" ? scoreZh.V1_0_PURPOSE : (standard.purpose || active.notes || ""))}</p>
+        </div>
+        <button type="button" data-action="open-score-standard" data-score-version="${esc(active.version || "V1.0")}">查看评分标准</button>
+      </div>
+      <div class="scoreDimensionGrid">${dims.map((dim) => `
+        <div class="scoreDimensionTile">
+          <strong>${esc(dim.points)}分</strong>
+          <span>${esc(scoreDisplay(dim.key, dim.name))}</span>
+          <small>${esc(dim.key)}</small>
+        </div>
+      `).join("")}</div>
+    `;
+  }
+  const versionHost = document.getElementById("scoreStandardVersionTable");
+  if (versionHost) {
+    versionHost.innerHTML = table(state.score_standards || [], [
+      { key: "version", label: "版本" },
+      { key: "title", label: "名称" },
+      { key: "status", label: "状态", render: (r) => scoreDisplay(r.status) },
+      { key: "total_points", label: "总分" },
+      { key: "updated_at", label: "更新时间" },
+      { key: "notes", label: "说明", render: (r) => clippedText(r.notes, 42) },
+      { key: "_standard", label: "标准", render: (r) => `<button type="button" data-action="open-score-standard" data-score-version="${esc(r.version)}">查看</button>` },
+    ]);
+  }
+  const sampleHost = document.getElementById("scoreSampleTable");
+  if (sampleHost) {
+    sampleHost.innerHTML = table(state.score_samples || [], [
+      { key: "score_version", label: "版本" },
+      { key: "created_at", label: "时间" },
+      { key: "sample_type", label: "类型" },
+      { key: "sample_ref", label: "编号" },
+      { key: "sample_name", label: "名称", render: (r) => clippedText(r.sample_name, 34) },
+      { key: "demand_strength_score", label: "市场需求" },
+      { key: "revenue_potential_score", label: "销售额空间" },
+      { key: "category_entry_opportunity_score", label: "进入机会" },
+      { key: "competition_entry_score", label: "竞争难度" },
+      { key: "total_score", label: "总分" },
+      { key: "scoring_notes", label: "备注", render: (r) => clippedText(r.scoring_notes, 40) },
+    ]);
+  }
+  if (!(state.score_ranking || []).length) refreshScorePreview();
 }
 
 function renderScoreHistory() {
@@ -2531,6 +2933,12 @@ document.addEventListener("click", (event) => {
     const select = document.getElementById("productLibraryCategorySelect");
     if (select) select.value = category;
     renderProductLibrary();
+    return;
+  }
+  const scoreStandardBtn = event.target.closest('[data-action="open-score-standard"]');
+  if (scoreStandardBtn) {
+    event.preventDefault();
+    openScoreStandardModal(scoreStandardBtn.dataset.scoreVersion || "V1.0");
     return;
   }
   const browserCategory = event.target.closest("[data-browser-category]");
@@ -2656,7 +3064,70 @@ document.getElementById("btnLoadRanking").addEventListener("click", async () => 
   renderRanking(data.items || [], mode);
 });
 
-document.getElementById("btnSaveScore").addEventListener("click", async () => {
+document.getElementById("btnExportDatabase")?.addEventListener("click", async () => {
+  const resultEl = document.getElementById("databaseBackupResult");
+  resultEl.textContent = "正在生成 SQLite 数据库快照...";
+  try {
+    const res = await fetch("/api/database/export");
+    if (!res.ok) throw new Error(await res.text());
+    const blob = await res.blob();
+    const filename = filenameFromDisposition(res.headers.get("content-disposition"), `AutoMarketIntel_DB_${todayStamp()}.sqlite`);
+    const saved = await saveBlobWithPicker(blob, filename);
+    resultEl.textContent = saved.picked
+      ? `已保存数据库备份：${filename}`
+      : `浏览器不支持选择文件夹，已按默认下载方式保存：${filename}`;
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      resultEl.textContent = "已取消保存。";
+    } else {
+      resultEl.textContent = err.message;
+    }
+  }
+});
+
+document.getElementById("btnCheckDatabaseBackup")?.addEventListener("click", async () => {
+  const input = document.getElementById("databaseBackupInput");
+  const resultEl = document.getElementById("databaseBackupResult");
+  if (!input.files.length) return alert("请先选择一个 .sqlite/.db 备份文件。");
+  const fd = new FormData();
+  fd.append("file", input.files[0]);
+  resultEl.textContent = "正在校验数据库备份...";
+  try {
+    const data = await api("/api/database/import-check", { method: "POST", body: fd });
+    resultEl.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    resultEl.textContent = err.message;
+  }
+});
+
+document.getElementById("btnImportDatabaseBackup")?.addEventListener("click", async () => {
+  const input = document.getElementById("databaseBackupInput");
+  const resultEl = document.getElementById("databaseBackupResult");
+  if (!input.files.length) return alert("请先选择一个 .sqlite/.db 备份文件。");
+  const first = confirm("导入数据库会用备份文件替换当前 SQLite 数据库。系统会先自动保存当前数据库快照。是否继续？");
+  if (!first) return;
+  const typed = prompt('二次确认：请输入 RESTORE_DATABASE 才会执行恢复。');
+  if (typed !== "RESTORE_DATABASE") {
+    resultEl.textContent = "已取消：二次确认不匹配。";
+    return;
+  }
+  const fd = new FormData();
+  fd.append("file", input.files[0]);
+  fd.append("confirm", "RESTORE_DATABASE");
+  resultEl.textContent = "正在导入并恢复数据库...";
+  try {
+    const data = await api("/api/database/import", { method: "POST", body: fd });
+    resultEl.textContent = JSON.stringify(data, null, 2);
+    await loadDashboard();
+  } catch (err) {
+    resultEl.textContent = err.message;
+  }
+});
+
+document.getElementById("btnLoadScoreRanking")?.addEventListener("click", refreshScorePreview);
+document.getElementById("scoreRankingVersion")?.addEventListener("change", refreshScorePreview);
+
+document.getElementById("btnSaveScore")?.addEventListener("click", async () => {
   const payload = {
     version: document.getElementById("scoreVersion").value.trim(),
     notes: document.getElementById("scoreNotes").value.trim(),
@@ -2665,6 +3136,29 @@ document.getElementById("btnSaveScore").addEventListener("click", async () => {
   const data = await api("/api/score/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   document.getElementById("scoreResult").textContent = JSON.stringify(data, null, 2);
   await loadDashboard();
+});
+
+document.getElementById("btnCloseScoreStandardModal")?.addEventListener("click", () => {
+  document.getElementById("scoreStandardModal")?.classList.add("hidden");
+});
+
+document.getElementById("scoreSampleForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const payload = Object.fromEntries(new FormData(form).entries());
+  try {
+    const data = await api("/api/score/samples", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    document.getElementById("scoreResult").textContent = `样品评分已保存，总分 ${fmt(data.total_score)}。`;
+    form.reset();
+    form.querySelector('[name="score_version"]').value = "V1.0";
+    await loadDashboard();
+  } catch (err) {
+    document.getElementById("scoreResult").textContent = err.message;
+  }
 });
 
 
@@ -3034,12 +3528,37 @@ document.getElementById("textEntryForm").addEventListener("submit", async (event
   }
 });
 
-document.getElementById("btnExport").addEventListener("click", async () => {
-  const data = await api("/api/export/build", { method: "POST" });
-  alert(`已导出主控表：${data.file_name}\n\n保存位置：${data.path}`);
-  await loadDashboard();
+document.getElementById("authForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("authPassword");
+  const result = document.getElementById("authResult");
+  const password = String(input?.value || "");
+  if (result) result.textContent = "正在验证...";
+  try {
+    const res = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!res.ok) {
+      let detail = await res.text();
+      try { detail = JSON.parse(detail).detail || detail; } catch {}
+      throw new Error(detail || "密码不正确");
+    }
+    hideAuthOverlay();
+    await loadDashboard();
+  } catch (err) {
+    if (result) result.textContent = err.message;
+    input?.focus();
+  }
 });
 
-loadDashboard().catch((err) => {
+document.getElementById("btnLogout")?.addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" });
+  document.getElementById("status").textContent = "已退出，请输入访问密码";
+  showAuthOverlay();
+});
+
+initializeAuthenticatedApp().catch((err) => {
   document.getElementById("status").textContent = `加载失败：${err.message}`;
 });

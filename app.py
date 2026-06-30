@@ -3,23 +3,22 @@ from __future__ import annotations
 import json
 import math
 import re
+import hashlib
+import os
+import secrets
 import shutil
 import sqlite3
 import html
 import urllib.request
 import urllib.error
-import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from openpyxl import load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 import uvicorn
 
 
@@ -30,12 +29,11 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 CACHE_DIR = DATA_DIR / "cache_inbox"
 UNMATCHED_DIR = UPLOAD_DIR / "_unmatched_asin"
 OUTPUT_DIR = DATA_DIR / "outputs"
-EXPORT_DIR = DATA_DIR / "exports"
-ARCHIVE_DIR = DATA_DIR / "archive"
 CATEGORY_REPORT_DIR = DATA_DIR / "category_reports"
+DB_BACKUP_DIR = DATA_DIR / "database_backups"
 DB_PATH = DATA_DIR / "product_selection.sqlite"
 CANONICAL_DB_PATH = DATA_DIR / "database" / "automarketintel.sqlite"
-REPORT_PATH = EXPORT_DIR / f"AutoMarketIntel_Master_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+AUTH_CONFIG_PATH = DATA_DIR / "auth_config.json"
 
 for folder in [
     DATA_DIR,
@@ -43,9 +41,8 @@ for folder in [
     CACHE_DIR,
     UNMATCHED_DIR,
     OUTPUT_DIR,
-    EXPORT_DIR,
-    ARCHIVE_DIR,
     CATEGORY_REPORT_DIR,
+    DB_BACKUP_DIR,
     CANONICAL_DB_PATH.parent,
 ]:
     folder.mkdir(parents=True, exist_ok=True)
@@ -56,6 +53,100 @@ if DB_PATH.exists() and not CANONICAL_DB_PATH.exists():
 app = FastAPI(title="Product Selection Console")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
+AUTH_USERNAME = "Nathan"
+AUTH_SESSION_COOKIE = "automarket_session"
+AUTH_SESSION_MAX_AGE = 12 * 60 * 60
+AUTH_SESSIONS: set[str] = set()
+
+
+def hash_auth_password(password: str, salt: str) -> str:
+    return hashlib.sha256(f"{salt}:{password}".encode("utf-8")).hexdigest()
+
+
+def ensure_auth_config() -> dict[str, Any]:
+    if AUTH_CONFIG_PATH.exists():
+        try:
+            current = json.loads(AUTH_CONFIG_PATH.read_text(encoding="utf-8"))
+            if current.get("username") == AUTH_USERNAME and current.get("salt") and current.get("password_hash"):
+                return current
+        except (OSError, json.JSONDecodeError):
+            pass
+    password = os.environ.get("AUTOMARKET_PASSWORD") or secrets.token_urlsafe(10)
+    salt = secrets.token_hex(16)
+    config = {
+        "username": AUTH_USERNAME,
+        "salt": salt,
+        "password_hash": hash_auth_password(password, salt),
+        "updated_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    AUTH_CONFIG_PATH.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    return config
+
+
+AUTH_CONFIG = ensure_auth_config()
+
+
+def verify_auth_password(password: str) -> bool:
+    expected = str(AUTH_CONFIG.get("password_hash") or "")
+    salt = str(AUTH_CONFIG.get("salt") or "")
+    if not expected or not salt:
+        return False
+    actual = hash_auth_password(password, salt)
+    return secrets.compare_digest(actual, expected)
+
+
+def is_authenticated(request: Request) -> bool:
+    token = request.cookies.get(AUTH_SESSION_COOKIE)
+    return bool(token and token in AUTH_SESSIONS)
+
+
+@app.middleware("http")
+async def require_lan_auth(request: Request, call_next):
+    path = request.url.path
+    exempt = (
+        path == "/"
+        or path == "/favicon.ico"
+        or path.startswith("/static/")
+        or path.startswith("/api/auth/")
+    )
+    if exempt or is_authenticated(request):
+        return await call_next(request)
+    return JSONResponse({"detail": "请先输入访问密码"}, status_code=401)
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    return {"authenticated": is_authenticated(request), "username": AUTH_USERNAME}
+
+
+@app.post("/api/auth/login")
+async def auth_login(request: Request):
+    payload = await request.json()
+    password = str(payload.get("password") or "")
+    if not verify_auth_password(password):
+        raise HTTPException(status_code=401, detail="密码不正确")
+    token = secrets.token_urlsafe(32)
+    AUTH_SESSIONS.add(token)
+    response = JSONResponse({"ok": True, "username": AUTH_USERNAME})
+    response.set_cookie(
+        AUTH_SESSION_COOKIE,
+        token,
+        max_age=AUTH_SESSION_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request):
+    token = request.cookies.get(AUTH_SESSION_COOKIE)
+    if token:
+        AUTH_SESSIONS.discard(token)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(AUTH_SESSION_COOKIE)
+    return response
+
 ASIN_RE = re.compile(r"(?<![A-Z0-9])B0[A-Z0-9]{8}(?![A-Z0-9])", re.I)
 PRICE_RE = re.compile(r"\$?\s?([0-9]{1,4}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)")
 BSR_RE = re.compile(r"#\s?([0-9]{1,7}(?:,[0-9]{3})?)")
@@ -64,6 +155,154 @@ EXCEL_EXTS = {".xlsx", ".xls", ".csv"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
 _ocr_engine: Any | None = None
+
+AMAZON_OPPORTUNITY_V1_STANDARD = {
+    "score_system": "Amazon Opportunity Score",
+    "version": "V1.0",
+    "status": "active_baseline",
+    "purpose": "Evaluate Amazon data opportunity for automotive modification subcategories with as much automatic calculation as possible.",
+    "separate_system_note": "Modification Strategy Score is a separate future system. Vehicle, platform, and engine libraries remain strategic support assets and are not included in the Amazon automatic score.",
+    "total_points": 100,
+    "dimensions": [
+        {
+            "key": "demand_strength_score",
+            "name": "Demand Strength",
+            "points": 30,
+            "subdimensions": [
+                {"key": "monthly_sales_score", "name": "Monthly Sales Score", "points": 10, "basis": "avg_monthly_sales_per_valid_asin", "rules": [
+                    {"condition": "monthly_sales_gte_1000", "score": 10}, {"condition": "monthly_sales_700_999", "score": 9},
+                    {"condition": "monthly_sales_500_699", "score": 8}, {"condition": "monthly_sales_300_499", "score": 7},
+                    {"condition": "monthly_sales_200_299", "score": 6}, {"condition": "monthly_sales_100_199", "score": 5},
+                    {"condition": "monthly_sales_50_99", "score": 4}, {"condition": "monthly_sales_20_49", "score": 2},
+                    {"condition": "monthly_sales_10_19", "score": 1}, {"condition": "monthly_sales_lt_10", "score": 0}
+                ]},
+                {"key": "bsr_stability_score", "name": "BSR Stability Score", "points": 7, "rules": [
+                    {"condition": "bsr_90d_continuous_stable_and_improving", "score": 7},
+                    {"condition": "bsr_90d_mostly_continuous_stable_minor_fluctuation", "score": 6},
+                    {"condition": "bsr_90d_continuous_large_fluctuation", "score": 5},
+                    {"condition": "bsr_recorded_many_gaps_or_obvious_volatility", "score": 3},
+                    {"condition": "short_term_bsr_spike_then_decline", "score": 1},
+                    {"condition": "no_valid_bsr_data", "score": 0}
+                ]},
+                {"key": "sales_trend_score", "name": "Sales Trend Score", "points": 7, "rules": [
+                    {"condition": "sales_90d_clear_growth", "score": 7}, {"condition": "sales_90d_stable_slight_growth", "score": 6},
+                    {"condition": "sales_90d_basically_stable", "score": 5}, {"condition": "sales_30d_visible_90d_insufficient", "score": 4},
+                    {"condition": "sales_90d_obvious_volatility_no_direction", "score": 2}, {"condition": "sales_90d_declining", "score": 1},
+                    {"condition": "no_sales_trend_data", "score": 0}
+                ]},
+                {"key": "keyword_demand_score", "name": "Keyword Demand Score", "points": 6, "subdimensions": [
+                    {"key": "keyword_search_volume_score", "name": "Keyword Search Volume Score", "points": 2},
+                    {"key": "keyword_richness_score", "name": "Keyword Richness Score", "points": 2},
+                    {"key": "keyword_precision_score", "name": "Keyword Precision Score", "points": 2, "formula": "valid_sample_count / raw_sample_count", "rules": [
+                        {"condition": "keyword_precision_gte_70", "score": 2}, {"condition": "keyword_precision_50_69", "score": 1},
+                        {"condition": "keyword_precision_lt_50", "score": 0}
+                    ]}
+                ]}
+            ]
+        },
+        {
+            "key": "revenue_potential_score",
+            "name": "Revenue Potential",
+            "points": 25,
+            "subdimensions": [
+                {"key": "avg_revenue_per_valid_asin_score", "name": "Average Revenue Per Valid ASIN Score", "points": 10, "unit": "USD/month", "rules": [
+                    {"condition": "avg_revenue_gte_100000", "score": 10}, {"condition": "avg_revenue_80000_99999", "score": 9},
+                    {"condition": "avg_revenue_50000_79999", "score": 8}, {"condition": "avg_revenue_30000_49999", "score": 7},
+                    {"condition": "avg_revenue_20000_29999", "score": 6}, {"condition": "avg_revenue_15000_19999", "score": 5},
+                    {"condition": "avg_revenue_8000_14999", "score": 4}, {"condition": "avg_revenue_4000_7999", "score": 2},
+                    {"condition": "avg_revenue_1500_3999", "score": 1}, {"condition": "avg_revenue_lt_1500", "score": 0}
+                ]},
+                {"key": "median_revenue_per_valid_asin_score", "name": "Median Revenue Per Valid ASIN Score", "points": 7, "rules": [
+                    {"condition": "median_revenue_gte_50000", "score": 7}, {"condition": "median_revenue_30000_49999", "score": 6},
+                    {"condition": "median_revenue_15000_29999", "score": 5}, {"condition": "median_revenue_8000_14999", "score": 4},
+                    {"condition": "median_revenue_4000_7999", "score": 2}, {"condition": "median_revenue_1500_3999", "score": 1},
+                    {"condition": "median_revenue_lt_1500", "score": 0}
+                ]},
+                {"key": "top5_revenue_performance_score", "name": "Top5 Revenue Performance Score", "points": 5, "rules": [
+                    {"condition": "top5_at_least_3_skus_revenue_gte_50000", "score": 5},
+                    {"condition": "top5_at_least_2_skus_revenue_gte_40000", "score": 4},
+                    {"condition": "top5_at_least_3_skus_revenue_gte_30000", "score": 3},
+                    {"condition": "top5_at_least_2_skus_revenue_gte_20000", "score": 2},
+                    {"condition": "top5_at_least_2_skus_revenue_gte_10000", "score": 1},
+                    {"condition": "top5_less_than_2_skus_revenue_gte_10000", "score": 0}
+                ]},
+                {"key": "price_value_score", "name": "Price Value Score", "points": 3, "basis": "median_price", "rules": [
+                    {"condition": "median_price_gte_150", "score": 3}, {"condition": "median_price_80_149", "score": 2},
+                    {"condition": "median_price_40_79", "score": 1}, {"condition": "median_price_lt_40", "score": 0}
+                ]}
+            ]
+        },
+        {
+            "key": "category_entry_opportunity_score",
+            "name": "Modification Category Entry Opportunity",
+            "points": 30,
+            "note": "Calculated on the cleaned effective sample pool. Top5 is only for representative display.",
+            "subdimensions": [
+                {"key": "low_review_high_revenue_score", "name": "Low Review High Revenue Score", "points": 12, "low_review_definition": "review_count < 100", "rules": [
+                    {"condition": "low_review_count_gte_3_revenue_gte_20000", "score": 12},
+                    {"condition": "low_review_count_gte_2_revenue_gte_20000", "score": 10},
+                    {"condition": "low_review_count_gte_2_revenue_gte_10000", "score": 8},
+                    {"condition": "low_review_count_1_revenue_gte_10000", "score": 5},
+                    {"condition": "low_review_has_sales_revenue_lt_10000", "score": 2},
+                    {"condition": "no_low_review_high_revenue_asin", "score": 0}
+                ]},
+                {"key": "new_listing_sales_score", "name": "New Listing Sales Score", "points": 10, "new_listing_definition": "listing_age_months <= 24", "rules": [
+                    {"condition": "new_listing_count_gte_3_revenue_gte_20000", "score": 10},
+                    {"condition": "new_listing_count_gte_2_revenue_gte_20000", "score": 8},
+                    {"condition": "new_listing_count_gte_2_revenue_gte_10000", "score": 6},
+                    {"condition": "new_listing_count_1_revenue_gte_10000", "score": 4},
+                    {"condition": "new_listing_with_sales_but_weak", "score": 2},
+                    {"condition": "new_listing_no_sales_or_missing_listing_age", "score": 0, "flag": "listing_age_data_pending"}
+                ]},
+                {"key": "asin_cr4_revenue_score", "name": "ASIN CR4 Revenue Score", "points": 8, "formula": "top4_valid_asin_revenue / total_valid_sample_revenue", "field": "asin_cr4_revenue_share", "rules": [
+                    {"condition": "asin_cr4_20_40_low_concentration_competitive", "score": 8},
+                    {"condition": "asin_cr4_lt_20_fragmented_competitive", "score": 6},
+                    {"condition": "asin_cr4_40_70_low_concentration_oligopoly", "score": 3},
+                    {"condition": "asin_cr4_gte_70_high_concentration_oligopoly", "score": 0}
+                ], "warning": "If denominator is Top5 total revenue, use Top4_in_Top5_share instead of asin_cr4_revenue_share."}
+            ]
+        },
+        {
+            "key": "competition_entry_score",
+            "name": "Competition Entry Difficulty",
+            "points": 15,
+            "subdimensions": [
+                {"key": "rating_health_score", "name": "Rating Health Score", "points": 5, "rules": [
+                    {"condition": "amazon_rating_gte_3_8_score_equals_rating", "score": "rating_value"},
+                    {"condition": "amazon_rating_lt_3_8", "score": 0}
+                ], "note": "For category scoring, prefer median rating of valid samples. If only Top5 is shown, Top5 median rating can be used first."},
+                {"key": "ad_competition_score", "name": "Ad Competition Score", "points": 10, "basis": "ad_cost_to_sales_or_reference_acos", "rules": [
+                    {"condition": "acos_lt_10", "score": 10}, {"condition": "acos_10_20", "score": 8},
+                    {"condition": "acos_20_35", "score": 5}, {"condition": "acos_35_50", "score": 2},
+                    {"condition": "acos_gt_50", "score": 0}, {"condition": "no_ad_data", "score": 5, "flag": "ad_data_pending"}
+                ]}
+            ]
+        }
+    ],
+    "grade_rules": [
+        {"range": "80-100", "grade": "A", "meaning": "Strong Amazon data; prioritize for modification strategy review."},
+        {"range": "65-79", "grade": "B", "meaning": "Opportunity exists; enter candidate pool."},
+        {"range": "50-64", "grade": "C", "meaning": "Observation pool."},
+        {"range": "<50", "grade": "D", "meaning": "Archive for now."}
+    ]
+}
+
+AMAZON_OPPORTUNITY_LEGACY_STANDARD = {
+    "score_system": "Amazon Opportunity Score",
+    "version": "V0.1 Legacy",
+    "status": "legacy_reference",
+    "purpose": "Legacy ASIN-level relative normalization score, kept for historical reference only.",
+    "note": "This version normalizes scores within the current sample pool, so scores change when the sample pool changes. It is not the V1.0 market-standard score.",
+    "dimensions": [
+        {"key": "demand", "name": "Demand relative score", "legacy_weight": 25},
+        {"key": "revenue", "name": "Revenue relative score", "legacy_weight": 25},
+        {"key": "bsr", "name": "BSR relative score", "legacy_weight": 15},
+        {"key": "profit", "name": "Price and profit space", "legacy_weight": 10},
+        {"key": "review_barrier", "name": "Review barrier", "legacy_weight": 10},
+        {"key": "seller_competition", "name": "Seller competition", "legacy_weight": 10},
+        {"key": "keyword", "name": "Keyword demand", "legacy_weight": 5},
+    ],
+}
 
 
 def now() -> str:
@@ -74,6 +313,61 @@ def db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def timestamp_slug() -> str:
+    return datetime.now().strftime("%Y%m%d_%H%M%S")
+
+
+def sqlite_backup_path(prefix: str = "AutoMarketIntel_DB") -> Path:
+    return DB_BACKUP_DIR / f"{prefix}_{timestamp_slug()}.sqlite"
+
+
+def create_sqlite_snapshot(target: Path) -> Path:
+    if not DB_PATH.exists():
+        raise HTTPException(status_code=404, detail="SQLite database not found")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(DB_PATH) as source, sqlite3.connect(target) as destination:
+        source.backup(destination)
+    return target
+
+
+def sqlite_backup_summary(path: Path) -> dict[str, Any]:
+    required_tables = {"source_files", "product_snapshots", "sales_history", "bsr_history"}
+    important_tables = [
+        "source_files", "product_snapshots", "sales_history", "bsr_history", "keyword_history",
+        "manual_entries", "text_entries", "core_data_entries", "category_market_library",
+        "category_related_asin", "vehicles", "platforms", "score_history", "score_standard_versions",
+        "amazon_score_samples",
+    ]
+    if not path.exists() or path.stat().st_size < 100:
+        raise HTTPException(status_code=400, detail="Invalid SQLite backup file")
+    with path.open("rb") as f:
+        if f.read(16) != b"SQLite format 3\x00":
+            raise HTTPException(status_code=400, detail="File is not a SQLite database")
+    try:
+        with sqlite3.connect(path) as conn:
+            conn.row_factory = sqlite3.Row
+            integrity = conn.execute("pragma integrity_check").fetchone()[0]
+            tables = {
+                row["name"]
+                for row in conn.execute("select name from sqlite_master where type='table'").fetchall()
+            }
+            missing_required = sorted(required_tables - tables)
+            counts = {}
+            for table in important_tables:
+                if table in tables:
+                    counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
+    except sqlite3.DatabaseError as exc:
+        raise HTTPException(status_code=400, detail=f"SQLite validation failed: {exc}") from exc
+    return {
+        "file_name": path.name,
+        "size_bytes": path.stat().st_size,
+        "integrity_check": integrity,
+        "valid": integrity == "ok" and not missing_required,
+        "missing_required_tables": missing_required,
+        "table_counts": counts,
+    }
 
 
 def init_db() -> None:
@@ -314,6 +608,35 @@ def init_db() -> None:
                 profile_name text unique,
                 weights_json text,
                 updated_at text
+            );
+            create table if not exists score_standard_versions (
+                id integer primary key autoincrement,
+                score_system text,
+                version text,
+                title text,
+                status text,
+                total_points real,
+                standard_json text,
+                notes text,
+                created_at text,
+                updated_at text,
+                unique(score_system, version)
+            );
+            create table if not exists amazon_score_samples (
+                id integer primary key autoincrement,
+                score_system text,
+                score_version text,
+                sample_type text,
+                sample_ref text,
+                sample_name text,
+                demand_strength_score real,
+                revenue_potential_score real,
+                category_entry_opportunity_score real,
+                competition_entry_score real,
+                total_score real,
+                scoring_notes text,
+                evidence_json text,
+                created_at text
             );
             create table if not exists review_issues (
                 id integer primary key autoincrement,
@@ -635,6 +958,15 @@ def init_db() -> None:
         for col, col_type in score_extra_cols.items():
             if col not in score_cols:
                 conn.execute(f"alter table score_history add column {col} {col_type}")
+        conn.execute(
+            """
+            update score_history
+            set score_version='V0.1 Legacy'
+            where score_version is null
+               or trim(score_version)=''
+               or lower(score_version) in ('current','amazon-v1','v1','v-legacy','legacy')
+            """
+        )
         category_cols = {row["name"] for row in conn.execute("pragma table_info(category_market_library)").fetchall()}
         category_extra_cols = {
             "category_name_en": "text",
@@ -646,6 +978,53 @@ def init_db() -> None:
         related_cols = {row["name"] for row in conn.execute("pragma table_info(category_related_asin)").fetchall()}
         if "image_url" not in related_cols:
             conn.execute("alter table category_related_asin add column image_url text")
+        conn.execute(
+            "delete from score_standard_versions where score_system='Amazon Opportunity Score' and version='Legacy Relative Score'"
+        )
+        conn.execute(
+            "delete from score_standard_versions where score_system='Amazon Opportunity Score' and version='V0.1' and status='active_baseline'"
+        )
+        legacy_standard = AMAZON_OPPORTUNITY_LEGACY_STANDARD
+        standards = [
+            (
+                legacy_standard["score_system"],
+                legacy_standard["version"],
+                "Amazon Opportunity Score V0.1 Legacy",
+                "legacy_reference",
+                100,
+                json.dumps(legacy_standard, ensure_ascii=False, sort_keys=True),
+                "Legacy scoring renamed to V0.1 and kept for reference only.",
+                now(),
+                now(),
+            ),
+            (
+                AMAZON_OPPORTUNITY_V1_STANDARD["score_system"],
+                AMAZON_OPPORTUNITY_V1_STANDARD["version"],
+                "Amazon Opportunity Score V1.0",
+                "active_baseline",
+                AMAZON_OPPORTUNITY_V1_STANDARD["total_points"],
+                json.dumps(AMAZON_OPPORTUNITY_V1_STANDARD, ensure_ascii=False, sort_keys=True),
+                "Active Amazon Opportunity Score baseline; thresholds will be calibrated as sample size grows.",
+                now(),
+                now(),
+            ),
+        ]
+        for row in standards:
+            conn.execute(
+                """
+                insert into score_standard_versions(
+                    score_system,version,title,status,total_points,standard_json,notes,created_at,updated_at
+                ) values(?,?,?,?,?,?,?,?,?)
+                on conflict(score_system, version) do update set
+                    title=excluded.title,
+                    status=excluded.status,
+                    total_points=excluded.total_points,
+                    standard_json=excluded.standard_json,
+                    notes=excluded.notes,
+                    updated_at=excluded.updated_at
+                """,
+                row,
+            )
 
 
 init_db()
@@ -3768,463 +4147,6 @@ def ranking_view(mode: str = "opportunity") -> list[dict[str, Any]]:
     return rows
 
 
-EXPORT_SHEET_PURPOSES = {
-    "00_README": "说明本 Excel 的用途、导出时间、数据来源和阅读顺序。",
-    "01_Product_Master_View": "一行一个 ASIN 的人工阅读总表，适合选品会议、供应链沟通和人工补充。",
-    "02_Selection_Scorecard": "选品评分卡，展示总分、排名和各评分维度。",
-    "03_Category_View": "按类目/赛道聚合的视图，用来观察赛道规模和平均机会分。",
-    "04_Sales_History": "已导入 SQLite 的销量历史，不重新读取原始 Excel。",
-    "05_BSR_History": "已导入 SQLite 的 BSR 历史。",
-    "06_Keyword_History": "关键词搜索量、排名、流量和购买数据。",
-    "07_Review_Issues": "差评/问题点证据层，用于发现改良机会。",
-    "08_Supplier_Notes": "供应链判断、成本、MOQ、交期和难度记录。",
-    "09_Source_Files": "上传文件登记表，用来追溯数据来源。",
-    "10_Raw_Text_Parsed": "粘贴文本解析结果，作为产品字段和利润估算的证据层。",
-    "11_OCR_Raw": "截图 OCR 识别结果，作为截图证据层。",
-    "12_Data_Dictionary": "Sheet 用途和核心字段中英文解释。",
-}
-
-
-FIELD_LABELS = {
-    "item": "项目",
-    "description": "说明",
-    "sheet_name": "Sheet名称",
-    "field_name": "英文字段名",
-    "chinese_name": "中文名称",
-    "asin": "ASIN",
-    "title": "标题",
-    "brand": "品牌",
-    "product_title": "产品标题",
-    "product_type": "产品类型",
-    "modification_lane": "改装赛道",
-    "vehicle_fitment": "适配车型",
-    "fitment_years": "适配年份",
-    "fitment_models": "适配车型明细",
-    "oe_part_numbers": "OE替换编号",
-    "replace_part_numbers": "替换编号",
-    "price": "售价",
-    "monthly_sales": "月销量",
-    "monthly_revenue": "月销售额",
-    "bsr_main": "大类BSR",
-    "bsr_sub": "小类BSR",
-    "rating_avg": "评分",
-    "review_count": "评论数",
-    "seller_count": "卖家数",
-    "launch_date": "上架日期",
-    "days_live": "上架天数",
-    "gross_margin": "毛利率",
-    "estimated_monthly_profit": "估算月利润",
-    "fba_fees": "FBA费用",
-    "estimated_profit": "估算利润",
-    "true_margin": "真实利润率",
-    "true_margin_est": "真实利润率估算",
-    "opportunity_score": "机会分",
-    "risk_score": "风险分",
-    "status": "状态",
-    "next_action": "下一步动作",
-    "notes": "备注",
-    "amazon_url": "Amazon链接",
-    "source_files_count": "来源文件数",
-    "last_updated": "最后更新",
-    "rank_no": "排名",
-    "score_version": "评分版本",
-    "score_date": "评分时间",
-    "demand_score": "需求分",
-    "competition_score": "竞争分",
-    "profit_score": "利润分",
-    "fitment_score": "适配分",
-    "review_opportunity_score": "评论机会分",
-    "supply_score": "供应链分",
-    "total_score": "总分",
-    "category": "类目/赛道",
-    "asin_count": "ASIN数量",
-    "avg_score": "平均机会分",
-    "period": "周期",
-    "period_type": "周期类型",
-    "units": "销量",
-    "revenue": "销售额",
-    "observed_at": "观察日期",
-    "snapshot_date": "快照日期",
-    "keyword": "关键词",
-    "keyword_cn": "中文关键词",
-    "search_volume": "搜索量",
-    "aba_rank": "ABA排名",
-    "natural_rank": "自然排名",
-    "ad_rank": "广告排名",
-    "traffic_share": "流量占比",
-    "purchase_volume": "购买量",
-    "click_volume": "点击量",
-    "product_count": "商品数",
-    "review_rating": "评论星级",
-    "review_text": "评论原文",
-    "issue_type": "问题类型",
-    "issue_severity": "严重程度",
-    "issue_summary": "问题摘要",
-    "opportunity_hint": "机会提示",
-    "supplier_name": "供应商",
-    "supplier_channel": "供应商渠道",
-    "estimated_cost": "估算成本",
-    "moq": "MOQ",
-    "lead_time": "交期",
-    "supply_difficulty": "供应难度",
-    "customization_available": "可否定制",
-    "source_file": "来源文件",
-    "file_name": "文件名",
-    "file_type": "文件类型",
-    "original_path": "原始路径",
-    "stored_path": "归档路径",
-    "file_size": "文件大小",
-    "imported_status": "导入状态",
-    "imported_at": "导入时间",
-    "text_count": "识别行数",
-    "avg_confidence": "平均置信度",
-    "asins": "识别ASIN",
-    "prices": "识别价格",
-    "bsr_values": "识别BSR",
-    "full_text": "OCR全文",
-    "raw_text": "原始文本",
-    "created_at": "创建时间",
-}
-
-
-FIELD_NOTES = {
-    "asin": "Amazon Standard Identification Number, one product candidate key.",
-    "product_title": "Best readable product title merged from Amazon title, pasted text, snapshot, or manual correction.",
-    "product_type": "Internal product type. Empty when legacy data has not supplied it.",
-    "modification_lane": "Automotive aftermarket lane such as lighting, suspension, cooling, or ignition.",
-    "vehicle_fitment": "Human-readable fitment summary.",
-    "oe_part_numbers": "OE or replacement part numbers parsed from text or manually edited.",
-    "bsr_main": "Main category BSR. Smaller is generally better.",
-    "bsr_sub": "Subcategory BSR. Smaller is generally better.",
-    "estimated_profit": "Best available estimated monthly or per-unit profit from imported parsed data.",
-    "true_margin": "Best available true margin estimate after cost, FBA, referral, freight, duty, and ads.",
-    "opportunity_score": "Current weighted opportunity score generated from SQLite data.",
-    "risk_score": "Manual risk score if available. Higher legacy risk means more caution.",
-    "next_action": "Manual next step field. Empty until the workflow starts recording it.",
-    "source_files_count": "Count of uploaded source records linked by ASIN or source path/name.",
-    "item": "README item name.",
-    "description": "Human-readable description.",
-    "title": "Raw parsed title from pasted text or imported source.",
-    "replace_part_numbers": "Replacement part numbers parsed from pasted text.",
-    "estimated_monthly_profit": "Estimated monthly profit from parsed imported data.",
-    "true_margin_est": "Estimated true margin after major landed and Amazon costs.",
-}
-
-
-def export_path() -> Path:
-    return EXPORT_DIR / f"AutoMarketIntel_Master_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
-
-
-def rows_to_df(rows: list[dict[str, Any]], columns: list[str]) -> pd.DataFrame:
-    return pd.DataFrame([{col: row.get(col, "") for col in columns} for row in rows], columns=columns)
-
-
-def write_two_header_sheet(writer: pd.ExcelWriter, sheet_name: str, rows: list[dict[str, Any]], columns: list[str]) -> None:
-    ws = writer.book.create_sheet(sheet_name)
-    ws.freeze_panes = "A3"
-    header_fill = PatternFill("solid", fgColor="1F4E78")
-    subheader_fill = PatternFill("solid", fgColor="D9EAF7")
-    chinese_headers = [FIELD_LABELS.get(col, col) for col in columns]
-    max_lengths = [len(str(value or "")) for value in chinese_headers]
-    for col_idx, value in enumerate(chinese_headers, 1):
-        cell = ws.cell(row=1, column=col_idx, value=value)
-        cell.fill = header_fill
-        cell.font = Font(color="FFFFFF", bold=True)
-        cell.alignment = Alignment(horizontal="center", wrap_text=True)
-    for col_idx, value in enumerate(columns, 1):
-        cell = ws.cell(row=2, column=col_idx, value=value)
-        cell.fill = subheader_fill
-        cell.font = Font(color="1F2937", bold=True)
-        cell.alignment = Alignment(horizontal="center", wrap_text=True)
-        max_lengths[col_idx - 1] = max(max_lengths[col_idx - 1], len(str(value or "")))
-    for row_idx, row in enumerate(rows, 3):
-        for col_idx, col in enumerate(columns, 1):
-            value = row.get(col, "")
-            ws.cell(row=row_idx, column=col_idx, value=value)
-            if row_idx <= 82:
-                max_lengths[col_idx - 1] = max(max_lengths[col_idx - 1], len(str(value or "")))
-    if ws.max_row >= 2 and ws.max_column >= 1:
-        ws.auto_filter.ref = f"A2:{get_column_letter(ws.max_column)}{ws.max_row}"
-    for col_idx, max_len in enumerate(max_lengths, 1):
-        ws.column_dimensions[get_column_letter(col_idx)].width = min(max(max_len + 2, 10), 52)
-
-
-def count_source_files_by_asin() -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for row in query("select file_name, stored_path from source_files"):
-        text = f"{row.get('file_name') or ''} {row.get('stored_path') or ''}".upper()
-        for asin in set(ASIN_RE.findall(text)):
-            counts[asin.upper()] = counts.get(asin.upper(), 0) + 1
-    return counts
-
-
-def product_master_export_rows() -> list[dict[str, Any]]:
-    library = {str(row.get("asin") or "").upper(): row for row in build_product_library()}
-    scores = {str(row.get("asin") or "").upper(): row for row in calc_scores()}
-    manuals = latest_by_asin(query("select * from manual_entries order by created_at asc"), "created_at")
-    source_counts = count_source_files_by_asin()
-    rows = []
-    for asin in sorted(set(library) | set(scores)):
-        product = library.get(asin, {})
-        score = scores.get(asin, {})
-        manual = manuals.get(asin, {})
-        rows.append(
-            {
-                "asin": asin,
-                "brand": product.get("brand") or score.get("brand") or "",
-                "product_title": product.get("amazon_title") or score.get("amazon_title") or score.get("title") or product.get("custom_name") or "",
-                "product_type": "",
-                "modification_lane": product.get("modification_lane") or score.get("modification_lane") or "",
-                "vehicle_fitment": product.get("vehicle_fitment") or score.get("vehicle_fitment") or "",
-                "fitment_years": product.get("fitment_years") or score.get("fitment_years") or "",
-                "fitment_models": product.get("fitment_models") or score.get("fitment_models") or "",
-                "oe_part_numbers": product.get("replace_part_numbers") or score.get("replace_part_numbers") or "",
-                "price": product.get("price") or score.get("price") or "",
-                "monthly_sales": product.get("monthly_sales") or score.get("monthly_sales") or "",
-                "monthly_revenue": product.get("monthly_revenue") or score.get("monthly_revenue") or "",
-                "bsr_main": product.get("large_bsr") or score.get("large_bsr") or "",
-                "bsr_sub": product.get("small_bsr") or score.get("small_bsr") or "",
-                "rating_avg": product.get("rating_avg") or score.get("rating_avg") or "",
-                "review_count": product.get("review_count") or score.get("review_count") or score.get("rating_count") or "",
-                "seller_count": product.get("seller_count") or score.get("seller_count") or "",
-                "launch_date": product.get("launch_date") or product.get("first_available_date") or "",
-                "days_live": product.get("days_live") or score.get("days_live") or "",
-                "gross_margin": product.get("gross_margin") or "",
-                "estimated_profit": product.get("true_monthly_profit_est") or product.get("estimated_monthly_profit") or score.get("true_monthly_profit_est") or score.get("estimated_monthly_profit") or "",
-                "true_margin": product.get("true_margin_est") or score.get("true_margin_est") or "",
-                "opportunity_score": score.get("opportunity_score") or product.get("opportunity_score") or "",
-                "risk_score": manual.get("risk_score") or score.get("manual_risk_score") or "",
-                "status": "active",
-                "next_action": "",
-                "notes": product.get("notes") or product.get("manual_notes") or score.get("manual_notes") or "",
-                "amazon_url": product.get("amazon_url") or amazon_us_url(asin),
-                "source_files_count": source_counts.get(asin, 0),
-                "last_updated": product.get("updated_at") or "",
-            }
-        )
-    return sorted(rows, key=lambda row: number(row.get("opportunity_score")) or 0, reverse=True)
-
-
-def scorecard_export_rows() -> list[dict[str, Any]]:
-    rows = []
-    for idx, row in enumerate(calc_scores(), 1):
-        competition = None
-        if row.get("review_barrier_score") is not None or row.get("seller_competition_score") is not None:
-            competition = round(((number(row.get("review_barrier_score")) or 0) + (number(row.get("seller_competition_score")) or 0)) / 2, 1)
-        rows.append(
-            {
-                "rank_no": idx,
-                "asin": row.get("asin"),
-                "brand": row.get("brand") or "",
-                "product_title": row.get("amazon_title") or row.get("title") or "",
-                "score_version": "current",
-                "score_date": now(),
-                "demand_score": row.get("demand_score"),
-                "competition_score": competition,
-                "profit_score": row.get("profit_score"),
-                "fitment_score": row.get("fitment_score"),
-                "review_opportunity_score": row.get("review_barrier_score"),
-                "supply_score": row.get("manual_supply_score"),
-                "risk_score": row.get("manual_risk_score"),
-                "manual_score": row.get("manual_score"),
-                "total_score": row.get("opportunity_score"),
-                "notes": row.get("score_weight_summary") or "",
-            }
-        )
-    return rows
-
-
-def category_export_rows(score_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    grouped: dict[str, dict[str, Any]] = {}
-    for row in score_rows:
-        key = row.get("category_path") or row.get("modification_lane") or "Uncategorized"
-        item = grouped.setdefault(
-            key,
-            {"category": key, "asin_count": 0, "monthly_sales": 0, "monthly_revenue": 0, "score_sum": 0, "profit_sum": 0},
-        )
-        item["asin_count"] += 1
-        item["monthly_sales"] += number(row.get("monthly_sales")) or 0
-        item["monthly_revenue"] += number(row.get("monthly_revenue")) or 0
-        item["score_sum"] += number(row.get("opportunity_score")) or 0
-        item["profit_sum"] += number(row.get("profit_score")) or 0
-    rows = []
-    for item in grouped.values():
-        count = max(item["asin_count"], 1)
-        rows.append(
-            {
-                "category": item["category"],
-                "asin_count": item["asin_count"],
-                "monthly_sales": round(item["monthly_sales"], 1),
-                "monthly_revenue": round(item["monthly_revenue"], 1),
-                "avg_score": round(item["score_sum"] / count, 1),
-                "profit_score": round(item["profit_sum"] / count, 1),
-            }
-        )
-    return sorted(rows, key=lambda row: (row["avg_score"], row["monthly_revenue"]), reverse=True)
-
-
-def export_data_dictionary_rows() -> list[dict[str, Any]]:
-    rows = []
-    for sheet, purpose in EXPORT_SHEET_PURPOSES.items():
-        rows.append({"sheet_name": sheet, "field_name": "", "chinese_name": "", "description": purpose})
-    for field, label in FIELD_LABELS.items():
-        rows.append({"sheet_name": "core_fields", "field_name": field, "chinese_name": label, "description": FIELD_NOTES.get(field, "")})
-    return rows
-
-
-def export_report() -> Path:
-    path = export_path()
-    temp_path = EXPORT_DIR / f"~{path.stem}_{datetime.now().strftime('%H%M%S%f')}.xlsx"
-    score_rows = calc_scores()
-    product_master_columns = [
-        "asin", "brand", "product_title", "product_type", "modification_lane", "vehicle_fitment",
-        "fitment_years", "fitment_models", "oe_part_numbers", "price", "monthly_sales",
-        "monthly_revenue", "bsr_main", "bsr_sub", "rating_avg", "review_count", "seller_count",
-        "launch_date", "days_live", "gross_margin", "estimated_profit", "true_margin",
-        "opportunity_score", "risk_score", "status", "next_action", "notes", "amazon_url",
-        "source_files_count", "last_updated",
-    ]
-    scorecard_columns = [
-        "rank_no", "asin", "brand", "product_title", "score_version", "score_date", "demand_score",
-        "competition_score", "profit_score", "fitment_score", "review_opportunity_score",
-        "supply_score", "risk_score", "manual_score", "total_score", "notes",
-    ]
-    category_columns = ["category", "asin_count", "monthly_sales", "monthly_revenue", "avg_score", "profit_score"]
-    sales_columns = ["asin", "period", "period_type", "units", "revenue", "source_file", "created_at"]
-    bsr_columns = ["asin", "observed_at", "bsr_main", "bsr_sub", "source_file", "created_at"]
-    keyword_columns = [
-        "asin", "keyword", "keyword_cn", "search_volume", "aba_rank", "natural_rank", "ad_rank",
-        "traffic_share", "purchase_volume", "click_volume", "product_count", "observed_at",
-        "source_file", "created_at",
-    ]
-    review_columns = ["asin", "review_rating", "review_text", "issue_type", "issue_severity", "issue_summary", "opportunity_hint", "source_file", "created_at"]
-    supplier_columns = ["asin", "supplier_name", "supplier_channel", "estimated_cost", "moq", "lead_time", "supply_difficulty", "customization_available", "notes", "created_at"]
-    source_file_columns = ["file_name", "file_type", "original_path", "stored_path", "asin", "file_size", "imported_status", "imported_at"]
-    raw_text_columns = [
-        "asin", "title", "brand", "fitment_years", "fitment_models", "replace_part_numbers",
-        "price", "monthly_sales", "monthly_revenue", "seller_count", "fba_fees", "gross_margin",
-        "estimated_monthly_profit", "true_margin_est", "raw_text", "source_file", "created_at",
-    ]
-    ocr_columns = ["file_name", "text_count", "avg_confidence", "asins", "prices", "bsr_values", "full_text", "imported_at"]
-    dictionary_columns = ["sheet_name", "field_name", "chinese_name", "description"]
-
-    sales_rows = [
-        {
-            "asin": row.get("asin"),
-            "period": row.get("period"),
-            "period_type": row.get("granularity"),
-            "units": row.get("units"),
-            "revenue": row.get("revenue"),
-            "source_file": row.get("source_file"),
-            "created_at": row.get("imported_at"),
-        }
-        for row in query("select * from sales_history order by period desc, asin")
-    ]
-    bsr_rows = [
-        {
-            "asin": row.get("asin"),
-            "observed_at": row.get("observed_at"),
-            "bsr_main": row.get("bsr_automotive"),
-            "bsr_sub": row.get("bsr_subcategory"),
-            "source_file": row.get("source_file"),
-            "created_at": row.get("imported_at"),
-        }
-        for row in query("select * from bsr_history order by observed_at desc, asin")
-    ]
-    keyword_rows = [
-        {
-            **row,
-            "created_at": row.get("imported_at"),
-        }
-        for row in query("select * from keyword_history order by observed_at desc, coalesce(search_volume,0) desc")
-    ]
-    source_file_rows = []
-    for row in query("select * from source_files order by imported_at desc"):
-        text = f"{row.get('file_name') or ''} {row.get('stored_path') or ''}"
-        asins = sorted({asin.upper() for asin in ASIN_RE.findall(text)})
-        source_file_rows.append(
-            {
-                "file_name": row.get("file_name"),
-                "file_type": row.get("file_type"),
-                "original_path": "",
-                "stored_path": row.get("stored_path"),
-                "asin": ", ".join(asins),
-                "file_size": row.get("size_bytes"),
-                "imported_status": "imported",
-                "imported_at": row.get("imported_at"),
-            }
-        )
-
-    with pd.ExcelWriter(temp_path, engine="openpyxl") as writer:
-        workbook = writer.book
-        if "Sheet" in workbook.sheetnames:
-            workbook.remove(workbook["Sheet"])
-        write_two_header_sheet(
-            writer,
-            "00_README",
-            [
-                {"item": "文件用途", "description": "AutoMarketIntel 可读备份/汇报版。SQLite 仍是主数据库，本 Excel 不作为系统主数据源。"},
-                {"item": "导出时间", "description": now()},
-                {"item": "数据库", "description": str(DB_PATH)},
-                {"item": "数据规则", "description": "系统分析读取已导入 SQLite 的数据；原始上传文件仅按 ASIN 文件夹归档和追溯。"},
-                {"item": "阅读顺序", "description": "先看 01_Product_Master_View 和 02_Selection_Scorecard，再看历史与证据层 Sheet。"},
-            ],
-            ["item", "description"],
-        )
-        write_two_header_sheet(writer, "01_Product_Master_View", product_master_export_rows(), product_master_columns)
-        write_two_header_sheet(writer, "02_Selection_Scorecard", scorecard_export_rows(), scorecard_columns)
-        write_two_header_sheet(writer, "03_Category_View", category_export_rows(score_rows), category_columns)
-        write_two_header_sheet(writer, "04_Sales_History", sales_rows, sales_columns)
-        write_two_header_sheet(writer, "05_BSR_History", bsr_rows, bsr_columns)
-        write_two_header_sheet(writer, "06_Keyword_History", keyword_rows, keyword_columns)
-        write_two_header_sheet(writer, "07_Review_Issues", query("select * from review_issues order by created_at desc"), review_columns)
-        write_two_header_sheet(writer, "08_Supplier_Notes", query("select * from suppliers order by created_at desc"), supplier_columns)
-        write_two_header_sheet(writer, "09_Source_Files", source_file_rows, source_file_columns)
-        write_two_header_sheet(writer, "10_Raw_Text_Parsed", query("select * from text_entries order by created_at desc"), raw_text_columns)
-        write_two_header_sheet(writer, "11_OCR_Raw", query("select file_name,text_count,avg_confidence,asins,prices,bsr_values,full_text,imported_at from ocr_summary order by imported_at desc"), ocr_columns)
-        write_two_header_sheet(writer, "12_Data_Dictionary", export_data_dictionary_rows(), dictionary_columns)
-
-    try:
-        shutil.move(str(temp_path), path)
-        return path
-    except PermissionError:
-        fallback = EXPORT_DIR / f"{path.stem}_{datetime.now().strftime('%H%M%S')}.xlsx"
-        shutil.move(str(temp_path), fallback)
-        return fallback
-
-
-def advanced_zip_backup(include_uploads: bool = False) -> Path:
-    excel_path = export_report()
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    target = ARCHIVE_DIR / f"AutoMarketIntel_Backup_{stamp}.zip"
-    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        if DB_PATH.exists():
-            zf.write(DB_PATH, "data/product_selection.sqlite")
-        database_copy = DATA_DIR / "database" / "automarketintel.sqlite"
-        if database_copy.exists():
-            zf.write(database_copy, "data/database/automarketintel.sqlite")
-        if excel_path.exists():
-            zf.write(excel_path, f"data/exports/{excel_path.name}")
-        for doc in ["README.md", "docs/DATA_DICTIONARY.md", "docs/VERSION_LOG.md", "docs/BACKUP_POLICY.md"]:
-            path = BASE_DIR / doc
-            if path.exists():
-                zf.write(path, doc)
-        zf.writestr(
-            "backup_info.txt",
-            "\n".join(
-                [
-                    "AutoMarketIntel advanced backup",
-                    f"created_at={now()}",
-                    f"include_uploads={include_uploads}",
-                    "GitHub stores code; SQLite stores system data; Excel export is for human review.",
-                ]
-            ),
-        )
-        if include_uploads and UPLOAD_DIR.exists():
-            for path in UPLOAD_DIR.rglob("*"):
-                if path.is_file() and "__pycache__" not in path.parts:
-                    zf.write(path, path.relative_to(BASE_DIR))
-    return target
 
 
 @app.get("/")
@@ -4240,7 +4162,59 @@ def health():
         "data_dir": str(DATA_DIR),
         "upload_dir": str(UPLOAD_DIR),
         "cache_dir": str(CACHE_DIR),
-        "report_path": str(export_path()),
+        "database_backup_dir": str(DB_BACKUP_DIR),
+    }
+
+
+@app.get("/api/database/export")
+def export_database_backup():
+    path = create_sqlite_snapshot(sqlite_backup_path())
+    return FileResponse(path, filename=path.name, media_type="application/vnd.sqlite3")
+
+
+@app.post("/api/database/import-check")
+async def check_database_backup(file: UploadFile = File(...)):
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="empty file name")
+    suffix = Path(file.filename).suffix.lower()
+    if suffix not in {".sqlite", ".db", ".sqlite3"}:
+        raise HTTPException(status_code=400, detail="Please upload a .sqlite/.db database backup")
+    target = DB_BACKUP_DIR / f"_check_{timestamp_slug()}_{safe_folder_name(Path(file.filename).name)}"
+    with target.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+    try:
+        return sqlite_backup_summary(target)
+    finally:
+        target.unlink(missing_ok=True)
+
+
+@app.post("/api/database/import")
+async def import_database_backup(file: UploadFile = File(...), confirm: str = Form("")):
+    if confirm != "RESTORE_DATABASE":
+        raise HTTPException(status_code=400, detail="Second confirmation is required")
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="empty file name")
+    suffix = Path(file.filename).suffix.lower()
+    if suffix not in {".sqlite", ".db", ".sqlite3"}:
+        raise HTTPException(status_code=400, detail="Please upload a .sqlite/.db database backup")
+    incoming = DB_BACKUP_DIR / f"_incoming_{timestamp_slug()}_{safe_folder_name(Path(file.filename).name)}"
+    with incoming.open("wb") as f:
+        shutil.copyfileobj(file.file, f)
+    summary = sqlite_backup_summary(incoming)
+    if not summary["valid"]:
+        incoming.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=f"Invalid backup: missing {summary['missing_required_tables']}")
+
+    before_restore = create_sqlite_snapshot(sqlite_backup_path("Before_Restore_DB"))
+    shutil.copy2(incoming, DB_PATH)
+    shutil.copy2(incoming, CANONICAL_DB_PATH)
+    incoming.unlink(missing_ok=True)
+    init_db()
+    return {
+        "ok": True,
+        "imported": summary,
+        "pre_restore_backup": str(before_restore),
+        "message": "Database restored. Refresh the page to reload current data.",
     }
 
 
@@ -4545,6 +4519,7 @@ def product_detail(asin: str):
     if not asin:
         raise HTTPException(status_code=400, detail="ASIN is required")
     library = next((row for row in build_product_library() if str(row.get("asin") or "").upper() == asin), {"asin": asin})
+    category_matches = library.get("category_matches") or category_matches_for_product(library)
     text_rows = query("select * from text_entries where upper(asin)=? order by created_at desc limit 50", (asin,))
     sales_rows = query("select * from sales_history where upper(asin)=? order by period desc limit 100", (asin,))
     sales_trend_rows = query(
@@ -4572,6 +4547,8 @@ def product_detail(asin: str):
         """,
         (asin,),
     )
+    bsr_rows = query("select * from bsr_history where upper(asin)=? order by observed_at desc limit 100", (asin,))
+    keyword_rows = query("select * from keyword_history where upper(asin)=? order by coalesce(search_volume,0) desc limit 100", (asin,))
     forecast_sales_rows = query(
         """
         select period,max(units) as units,max(revenue) as revenue
@@ -4588,7 +4565,7 @@ def product_detail(asin: str):
     return {
         "asin": asin,
         "library": library,
-        "categories": library.get("category_matches") or category_matches_for_product(library),
+        "categories": category_matches,
         "edit": (query("select * from product_edits where upper(asin)=?", (asin,)) or [{}])[0],
         "snapshots": query("select * from product_snapshots where upper(asin)=? order by imported_at desc limit 50", (asin,)),
         "manual": query("select * from manual_entries where upper(asin)=? order by created_at desc limit 50", (asin,)),
@@ -4600,10 +4577,12 @@ def product_detail(asin: str):
         "core_data": query("select * from core_data_entries where upper(asin)=? order by created_at desc limit 100", (asin,)),
         "sales": sales_rows,
         "sales_trend": sales_trend_rows,
-        "bsr": query("select * from bsr_history where upper(asin)=? order by observed_at desc limit 100", (asin,)),
+        "bsr": bsr_rows,
         "bsr_trend": bsr_trend_rows,
+        "keywords": keyword_rows,
         "files": query("select * from source_files where upper(file_name) like ? order by imported_at desc", (f"{asin}/%",)),
         "forecast": forecast,
+        "v1_data_completeness": asin_v1_data_completeness(asin, library, sales_trend_rows, bsr_trend_rows, category_matches, keyword_rows),
     }
 
 
@@ -5009,10 +4988,522 @@ def compare(asins: str):
     return {"items": items}
 
 
+def score_standard_rows() -> list[dict[str, Any]]:
+    rows = query(
+        """
+        select * from score_standard_versions
+        where score_system='Amazon Opportunity Score'
+        order by case when version='V1.0' then 0 when version='V0.1 Legacy' then 1 else 2 end,
+                 updated_at desc
+        """
+    )
+    for row in rows:
+        try:
+            row["standard"] = json.loads(row.get("standard_json") or "{}")
+        except json.JSONDecodeError:
+            row["standard"] = {}
+    return rows
+
+
+
+def monthly_sales_bucket_score(value: Any) -> float:
+    sales = number(value) or 0
+    if sales >= 1000: return 10
+    if sales >= 700: return 9
+    if sales >= 500: return 8
+    if sales >= 300: return 7
+    if sales >= 200: return 6
+    if sales >= 100: return 5
+    if sales >= 50: return 4
+    if sales >= 20: return 2
+    if sales >= 10: return 1
+    return 0
+
+
+def avg(values: list[float]) -> float | None:
+    vals = [v for v in values if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def median(values: list[float]) -> float | None:
+    vals = sorted(v for v in values if v is not None)
+    if not vals:
+        return None
+    mid = len(vals) // 2
+    return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
+
+
+def score_by_thresholds(value: Any, thresholds: list[tuple[float, float]]) -> float:
+    current = number(value) or 0
+    for threshold, score in thresholds:
+        if current >= threshold:
+            return score
+    return 0
+
+
+def sales_trend_bucket_score(growth_rate: Any, monthly_sales: Any) -> float:
+    growth = number(growth_rate)
+    if growth is None:
+        return 4 if (number(monthly_sales) or 0) > 0 else 0
+    if growth >= 20: return 7
+    if growth > 3: return 6
+    if growth >= -3: return 5
+    if growth < 0: return 1
+    return 2
+
+
+def category_keyword_score(category: dict[str, Any], effective_count: float, original_count: float) -> float:
+    keywords = [item.strip() for item in re.split(r"[,;/|\s]+", str(category.get("category_keywords") or "")) if item.strip()]
+    search_volume_score = 1 if (number(category.get("monthly_sales")) or 0) > 0 else 0
+    richness_score = 2 if len(set(keywords)) > 3 else 0
+    ratio = (effective_count / original_count) if original_count else 0
+    precision_score = 2 if ratio >= 0.7 else 1 if ratio >= 0.5 else 0
+    return search_volume_score + richness_score + precision_score
+
+
+def revenue_avg_score(value: Any) -> float:
+    return score_by_thresholds(value, [(100000, 10), (80000, 9), (50000, 8), (30000, 7), (20000, 6), (15000, 5), (8000, 4), (4000, 2), (1500, 1)])
+
+
+def revenue_median_score(value: Any) -> float:
+    return score_by_thresholds(value, [(50000, 7), (30000, 6), (15000, 5), (8000, 4), (4000, 2), (1500, 1)])
+
+
+def top5_revenue_score(revenues: list[float]) -> float:
+    top5 = sorted([v for v in revenues if v is not None], reverse=True)[:5]
+    if sum(1 for v in top5 if v >= 50000) >= 3: return 5
+    if sum(1 for v in top5 if v >= 40000) >= 2: return 4
+    if sum(1 for v in top5 if v >= 30000) >= 3: return 3
+    if sum(1 for v in top5 if v >= 20000) >= 2: return 2
+    if sum(1 for v in top5 if v >= 10000) >= 2: return 1
+    return 0
+
+
+def price_value_score(value: Any) -> float:
+    return score_by_thresholds(value, [(150, 3), (80, 2), (40, 1)])
+
+
+def low_review_high_revenue_score(rows: list[dict[str, Any]]) -> float:
+    low_review_revenues = []
+    for row in rows:
+        reviews = number(row.get("reviews")) or number(row.get("review_count")) or number(row.get("ratings")) or 0
+        revenue = number(row.get("monthly_revenue")) or 0
+        if reviews < 100 and revenue > 0:
+            low_review_revenues.append(revenue)
+    if sum(1 for v in low_review_revenues if v >= 20000) >= 3: return 12
+    if sum(1 for v in low_review_revenues if v >= 20000) >= 2: return 10
+    if sum(1 for v in low_review_revenues if v >= 10000) >= 2: return 8
+    if sum(1 for v in low_review_revenues if v >= 10000) >= 1: return 5
+    if low_review_revenues: return 2
+    return 0
+
+
+def listing_age_months(launch_date: Any) -> float | None:
+    text = str(launch_date or "").strip()
+    if not text:
+        return None
+    match = re.search(r"(20\d{2}|19\d{2})(?:[-/?.](\d{1,2}))?", text)
+    if not match:
+        return None
+    year = int(match.group(1))
+    month = int(match.group(2) or 1)
+    current = datetime.now()
+    return max(0, (current.year - year) * 12 + current.month - month)
+
+
+def new_listing_sales_score(rows: list[dict[str, Any]]) -> tuple[float, bool]:
+    new_revenues = []
+    saw_listing_data = False
+    for row in rows:
+        age = listing_age_months(row.get("launch_date"))
+        if age is None:
+            continue
+        saw_listing_data = True
+        if age <= 24:
+            revenue = number(row.get("monthly_revenue")) or 0
+            if revenue > 0:
+                new_revenues.append(revenue)
+    if sum(1 for v in new_revenues if v >= 20000) >= 3: return 10, False
+    if sum(1 for v in new_revenues if v >= 20000) >= 2: return 8, False
+    if sum(1 for v in new_revenues if v >= 10000) >= 2: return 6, False
+    if sum(1 for v in new_revenues if v >= 10000) >= 1: return 4, False
+    if new_revenues: return 2, False
+    return 0, not saw_listing_data
+
+
+def cr4_revenue_score(revenues: list[float]) -> tuple[float, float | None]:
+    vals = sorted([v for v in revenues if v is not None and v > 0], reverse=True)
+    total = sum(vals)
+    if not total:
+        return 0, None
+    share = sum(vals[:4]) / total
+    if 0.2 <= share < 0.4: return 8, share
+    if share < 0.2: return 6, share
+    if share < 0.7: return 3, share
+    return 0, share
+
+
+def rating_health_score(rows: list[dict[str, Any]]) -> tuple[float, float | None]:
+    ratings = [number(row.get("rating")) for row in rows if number(row.get("rating")) is not None]
+    rating = median(ratings)
+    if rating is None:
+        return 0, None
+    return (round(min(5, rating), 1), rating) if rating >= 3.8 else (0, rating)
+
+
+def present_text(value: Any) -> bool:
+    return bool(str(value or "").strip())
+
+
+def present_number(value: Any) -> bool:
+    parsed = number(value)
+    return parsed is not None and parsed > 0
+
+
+def month_key(value: Any) -> str:
+    text = str(value or "").strip()
+    match = re.match(r"^(20\d{2}|19\d{2})[-/.年]\s*(1[0-2]|0?[1-9])", text)
+    if not match:
+        return ""
+    return f"{match.group(1)}-{int(match.group(2)):02d}"
+
+
+def asin_v1_data_completeness(
+    asin: str,
+    library: dict[str, Any],
+    sales_trend_rows: list[dict[str, Any]],
+    bsr_trend_rows: list[dict[str, Any]],
+    category_matches: list[dict[str, Any]],
+    keyword_rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    sales_months = {
+        month_key(row.get("period"))
+        for row in sales_trend_rows
+        if month_key(row.get("period")) and (present_number(row.get("units")) or present_number(row.get("revenue")))
+    }
+    bsr_points = [
+        row for row in bsr_trend_rows
+        if present_text(row.get("observed_at")) and (
+            present_number(row.get("bsr_display"))
+            or present_number(row.get("bsr_subcategory"))
+            or present_number(row.get("bsr_automotive"))
+        )
+    ]
+    listing_age_present = (
+        present_text(library.get("first_available_date"))
+        or present_text(library.get("launch_date"))
+        or present_number(library.get("days_live"))
+    )
+    has_category = bool(category_matches)
+    has_keyword = (
+        present_text(library.get("traffic_keywords"))
+        or present_number(library.get("total_keywords"))
+        or bool(keyword_rows)
+    )
+    checks = [
+        {
+            "dimension": "市场需求",
+            "score_key": "monthly_sales_score",
+            "field_label": "月销量",
+            "field_keys": ["monthly_sales"],
+            "scope": "ASIN",
+            "ok": present_number(library.get("monthly_sales")),
+            "current_value": library.get("monthly_sales"),
+            "why": "V1.0 月销量表现用于判断有效 ASIN 平均月销量。",
+            "how_to_fill": "从 Amazon/卖家精灵/Keepa 报告补入 monthly_sales。",
+        },
+        {
+            "dimension": "市场需求",
+            "score_key": "bsr_stability_score",
+            "field_label": "近90天 BSR 历史",
+            "field_keys": ["bsr_history.bsr_subcategory", "bsr_history.bsr_automotive"],
+            "scope": "ASIN",
+            "ok": len(bsr_points) >= 3,
+            "current_value": f"{len(bsr_points)} 条",
+            "why": "V1.0 BSR 稳定性需要判断近90天是否连续、稳定或改善。",
+            "how_to_fill": "补入近90天 BSR 截图或周期数据，至少覆盖多个时间点。",
+        },
+        {
+            "dimension": "市场需求",
+            "score_key": "sales_trend_score",
+            "field_label": "近90天销量趋势",
+            "field_keys": ["sales_history.period", "sales_history.units"],
+            "scope": "ASIN",
+            "ok": len(sales_months) >= 3,
+            "current_value": f"{len(sales_months)} 个月",
+            "why": "V1.0 销量趋势需要判断近90天增长、稳定、波动或下滑。",
+            "how_to_fill": "补入最近3个月的月销量，最好带月销售额。",
+        },
+        {
+            "dimension": "市场需求",
+            "score_key": "keyword_demand_score",
+            "field_label": "关键词需求数据",
+            "field_keys": ["traffic_keywords", "keyword_history.search_volume", "category_keywords"],
+            "scope": "品类/关键词",
+            "ok": has_keyword or has_category,
+            "current_value": "已有关联关键词/品类" if (has_keyword or has_category) else "",
+            "why": "V1.0 关键词需求包含搜索量、丰富度、精准度。",
+            "how_to_fill": "补核心关键词搜索量、相关关键词数量，并确认有效样本数/原始样本数。",
+        },
+        {
+            "dimension": "销售额空间",
+            "score_key": "avg_revenue_per_valid_asin_score",
+            "field_label": "月销售额",
+            "field_keys": ["monthly_revenue"],
+            "scope": "ASIN",
+            "ok": present_number(library.get("monthly_revenue")),
+            "current_value": library.get("monthly_revenue"),
+            "why": "V1.0 平均月销售额、中位数、Top5销售额都依赖 ASIN 月销售额。",
+            "how_to_fill": "补入 monthly_revenue；如果只有价格和销量，系统后续可折算。",
+        },
+        {
+            "dimension": "销售额空间",
+            "score_key": "price_value_score",
+            "field_label": "售价",
+            "field_keys": ["price"],
+            "scope": "ASIN",
+            "ok": present_number(library.get("price")),
+            "current_value": library.get("price"),
+            "why": "V1.0 客单价价值分基于有效样本售价中位数。",
+            "how_to_fill": "补入 Amazon 当前售价或报告中的 Buy Box 价格。",
+        },
+        {
+            "dimension": "改装细分品类进入机会",
+            "score_key": "low_review_high_revenue_score",
+            "field_label": "评论数",
+            "field_keys": ["review_count", "rating_count"],
+            "scope": "ASIN",
+            "ok": present_number(library.get("review_count")) or present_number(library.get("rating_count")),
+            "current_value": library.get("review_count") or library.get("rating_count"),
+            "why": "V1.0 低评论高销售机会点需要 review_count < 100 与月销售额配合判断。",
+            "how_to_fill": "补入 review_count / ratings 数量。",
+        },
+        {
+            "dimension": "改装细分品类进入机会",
+            "score_key": "new_listing_sales_score",
+            "field_label": "上架时间/上架天数",
+            "field_keys": ["first_available_date", "launch_date", "days_live"],
+            "scope": "ASIN",
+            "ok": listing_age_present,
+            "current_value": library.get("first_available_date") or library.get("launch_date") or library.get("days_live"),
+            "why": "V1.0 新品出单能力需要识别上架时间是否 ≤24个月。",
+            "how_to_fill": "补 Amazon first_available_date、launch_date 或 days_live。",
+        },
+        {
+            "dimension": "改装细分品类进入机会",
+            "score_key": "asin_cr4_revenue_score",
+            "field_label": "有效样本池销售额",
+            "field_keys": ["category_related_asin.monthly_revenue"],
+            "scope": "品类样本池",
+            "ok": has_category and present_number(library.get("monthly_revenue")),
+            "current_value": "已关联品类" if has_category else "",
+            "why": "V1.0 CR4 必须用清洗后的有效样本总月销售额作分母，不能只看单个 ASIN。",
+            "how_to_fill": "把 ASIN 关联到细分品类，并补齐该品类有效样本池的 monthly_revenue。",
+        },
+        {
+            "dimension": "竞争进入难度",
+            "score_key": "rating_health_score",
+            "field_label": "商品评分",
+            "field_keys": ["rating_avg", "rating"],
+            "scope": "ASIN",
+            "ok": present_number(library.get("rating_avg")) or present_number(library.get("rating")),
+            "current_value": library.get("rating_avg") or library.get("rating"),
+            "why": "V1.0 商品评分低于3.8直接记0，高于等于3.8按评分计分。",
+            "how_to_fill": "补入 Amazon Rating 星级。",
+        },
+        {
+            "dimension": "竞争进入难度",
+            "score_key": "ad_competition_score",
+            "field_label": "广告竞争/ACOS",
+            "field_keys": ["acos", "ad_cost_to_sales", "ad_cost_est"],
+            "scope": "品类/广告",
+            "ok": present_number(library.get("acos")) or present_number(library.get("ad_cost_to_sales")) or present_number(library.get("ad_cost_est")),
+            "current_value": library.get("acos") or library.get("ad_cost_to_sales") or library.get("ad_cost_est"),
+            "why": "V1.0 广告竞争强度优先使用广告成本占销售额/参考 ACOS；暂无数据默认5/10并标记待补。",
+            "how_to_fill": "补广告成本占销售额、参考 ACOS，或保留“广告数据待补”。",
+        },
+    ]
+    missing = [item for item in checks if not item["ok"]]
+    ready = [item for item in checks if item["ok"]]
+    by_dimension: dict[str, dict[str, Any]] = {}
+    for item in checks:
+        bucket = by_dimension.setdefault(item["dimension"], {"dimension": item["dimension"], "missing": 0, "ready": 0, "items": []})
+        bucket["items"].append(item)
+        bucket["ready" if item["ok"] else "missing"] += 1
+    return {
+        "score_system": "Amazon Opportunity Score",
+        "score_version": "V1.0",
+        "asin": asin,
+        "summary": {
+            "required_count": len(checks),
+            "ready_count": len(ready),
+            "missing_count": len(missing),
+            "completion_rate": round(len(ready) / len(checks) * 100, 1) if checks else 0,
+        },
+        "missing_items": missing,
+        "ready_items": ready,
+        "dimensions": list(by_dimension.values()),
+        "note": "单个 ASIN 只提示自身与关联样本所需数据；中位数、Top5、CR4 等仍按细分品类有效样本池计算。",
+    }
+
+
+def amazon_opportunity_ranking_v1() -> list[dict[str, Any]]:
+    categories = category_list()["items"]
+    rows: list[dict[str, Any]] = []
+    for row in categories:
+        related_rows = query("select * from category_related_asin where category_id=?", (row.get("id"),))
+        annotated = annotate_related_asin_quality(row, related_rows)
+        effective = [item for item in annotated if is_effective_category_sample(item)]
+        sample_rows = effective or annotated
+        revenues = [number(item.get("monthly_revenue")) or 0 for item in sample_rows]
+        sales_units = [number(item.get("monthly_sales")) or 0 for item in sample_rows]
+        prices = [number(item.get("price")) for item in sample_rows if number(item.get("price")) is not None]
+        avg_monthly_sales = avg(sales_units)
+        avg_revenue = avg(revenues)
+        median_revenue = median(revenues)
+        median_price = median(prices)
+
+        monthly_sales_part = monthly_sales_bucket_score(avg_monthly_sales)
+        bsr_stability_part = 0
+        sales_trend_part = sales_trend_bucket_score(row.get("growth_rate"), row.get("monthly_sales"))
+        keyword_part = category_keyword_score(row, len(effective), len(annotated))
+        demand_strength_score = round(monthly_sales_part + bsr_stability_part + sales_trend_part + keyword_part, 1)
+
+        avg_revenue_score = revenue_avg_score(avg_revenue)
+        median_revenue_score_value = revenue_median_score(median_revenue)
+        top5_revenue_score_value = top5_revenue_score(revenues)
+        price_value_score_value = price_value_score(median_price)
+        revenue_potential_score = round(avg_revenue_score + median_revenue_score_value + top5_revenue_score_value + price_value_score_value, 1)
+
+        low_review_score = low_review_high_revenue_score(sample_rows)
+        new_listing_score, listing_age_pending = new_listing_sales_score(sample_rows)
+        asin_cr4_score, asin_cr4_share = cr4_revenue_score(revenues)
+        category_entry_opportunity_score = round(low_review_score + new_listing_score + asin_cr4_score, 1)
+
+        rating_score, median_rating = rating_health_score(sample_rows)
+        ad_competition_score = 5
+        competition_entry_score = round(rating_score + ad_competition_score, 1)
+        total_score = round(demand_strength_score + revenue_potential_score + category_entry_opportunity_score + competition_entry_score, 1)
+        grade = "A" if total_score >= 80 else "B" if total_score >= 65 else "C" if total_score >= 50 else "D"
+        pending_notes = ["BSR stability data pending", "ad data pending"]
+        if listing_age_pending:
+            pending_notes.append("listing age data pending")
+
+        rows.append({
+            "rank_type": "category",
+            "score_version": "V1.0",
+            "category_id": row.get("id"),
+            "category_name": row.get("category_name"),
+            "category_name_en": row.get("category_name_en"),
+            "category_keywords": row.get("category_keywords"),
+            "monthly_sales": row.get("monthly_sales"),
+            "monthly_revenue": row.get("monthly_revenue"),
+            "avg_monthly_sales_per_valid_asin": round(avg_monthly_sales, 1) if avg_monthly_sales is not None else None,
+            "avg_revenue_per_valid_asin": round(avg_revenue, 1) if avg_revenue is not None else None,
+            "median_revenue_per_valid_asin": round(median_revenue, 1) if median_revenue is not None else None,
+            "median_price": round(median_price, 1) if median_price is not None else None,
+            "growth_rate": row.get("growth_rate"),
+            "related_asin_count": row.get("related_asin_count"),
+            "valid_sample_count": len(effective),
+            "raw_sample_count": len(annotated),
+            "effective_sample_count": len(effective),
+            "sample_cr3": row.get("sample_cr3"),
+            "asin_cr4_revenue_share": round(asin_cr4_share * 100, 2) if asin_cr4_share is not None else None,
+            "monthly_sales_score": monthly_sales_part,
+            "bsr_stability_score": bsr_stability_part,
+            "sales_trend_score": sales_trend_part,
+            "keyword_demand_score": keyword_part,
+            "avg_revenue_per_valid_asin_score": avg_revenue_score,
+            "median_revenue_per_valid_asin_score": median_revenue_score_value,
+            "top5_revenue_performance_score": top5_revenue_score_value,
+            "price_value_score": price_value_score_value,
+            "low_review_high_revenue_score": low_review_score,
+            "new_listing_sales_score": new_listing_score,
+            "asin_cr4_revenue_score": asin_cr4_score,
+            "rating_health_score": rating_score,
+            "median_rating": median_rating,
+            "ad_competition_score": ad_competition_score,
+            "demand_strength_score": demand_strength_score,
+            "revenue_potential_score": revenue_potential_score,
+            "category_entry_opportunity_score": category_entry_opportunity_score,
+            "competition_entry_score": competition_entry_score,
+            "opportunity_score": total_score,
+            "amazon_opportunity_score": total_score,
+            "amazon_opportunity_grade": grade,
+            "score_note": "; ".join(pending_notes),
+        })
+    return sorted(rows, key=lambda item: item.get("opportunity_score") or 0, reverse=True)
+
+
+@app.get("/api/score/ranking")
+def score_ranking(version: str = "V1.0"):
+    if version == "V0.1 Legacy":
+        return {
+            "version": version,
+            "items": [
+                {**row, "rank_type": "asin", "score_version": "V0.1 Legacy"}
+                for row in calc_scores()[:100]
+            ],
+        }
+    return {"version": "V1.0", "items": amazon_opportunity_ranking_v1()[:100]}
+
+
+@app.get("/api/score/standards")
+def score_standards():
+    standards = score_standard_rows()
+    samples = query("select * from amazon_score_samples order by created_at desc limit 100")
+    return {"standards": standards, "samples": samples}
+
+
+@app.post("/api/score/samples")
+def save_score_sample(payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    score_version = payload.get("score_version") or "V1.0"
+    sample_type = payload.get("sample_type") or "category"
+    sample_ref = str(payload.get("sample_ref") or "").strip()
+    sample_name = str(payload.get("sample_name") or "").strip()
+    scores = {
+        "demand_strength_score": number(payload.get("demand_strength_score")),
+        "revenue_potential_score": number(payload.get("revenue_potential_score")),
+        "category_entry_opportunity_score": number(payload.get("category_entry_opportunity_score")),
+        "competition_entry_score": number(payload.get("competition_entry_score")),
+    }
+    total_score = sum(value or 0 for value in scores.values())
+    total_score = max(0, min(100, total_score))
+    evidence = payload.get("evidence") or {}
+    created_at = now()
+    with db() as conn:
+        cur = conn.execute(
+            """
+            insert into amazon_score_samples(
+                score_system,score_version,sample_type,sample_ref,sample_name,
+                demand_strength_score,revenue_potential_score,category_entry_opportunity_score,
+                competition_entry_score,total_score,scoring_notes,evidence_json,created_at
+            ) values(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                "Amazon Opportunity Score",
+                score_version,
+                sample_type,
+                sample_ref,
+                sample_name,
+                scores["demand_strength_score"],
+                scores["revenue_potential_score"],
+                scores["category_entry_opportunity_score"],
+                scores["competition_entry_score"],
+                total_score,
+                payload.get("scoring_notes") or "",
+                json.dumps(evidence, ensure_ascii=False, sort_keys=True),
+                created_at,
+            ),
+        )
+    return {"ok": True, "id": cur.lastrowid, "total_score": total_score}
+
+
 @app.post("/api/score/save")
 def save_scores(payload: dict[str, Any] | None = None):
     payload = payload or {}
-    version = payload.get("version") or f"v-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    version = payload.get("version") or "V0.1 Legacy"
     notes = payload.get("notes", "")
     weights = normalize_score_weights(payload.get("weights") or current_score_weights())
     weights_json = json.dumps(weights, ensure_ascii=False, sort_keys=True)
@@ -5112,45 +5603,11 @@ def dashboard():
         "platforms": platform_options(),
         "platform_library": platform_library_from_fitments(),
         "score_history": query("select * from score_history order by score_date desc, rank_no asc limit 100"),
+        "score_standards": score_standard_rows(),
+        "score_samples": query("select * from amazon_score_samples order by created_at desc limit 100"),
         "categories": category_list()["items"],
     }
 
 
-@app.get("/api/export")
-def export():
-    path = export_report()
-    return FileResponse(path, filename=path.name)
-
-
-@app.post("/api/export/build")
-def build_export():
-    path = export_report()
-    return {"ok": True, "path": str(path), "file_name": path.name}
-
-
-@app.post("/api/backup")
-def create_backup(payload: dict[str, Any] | None = None):
-    payload = payload or {}
-    path = advanced_zip_backup(include_uploads=bool(payload.get("include_uploads")))
-    return {"ok": True, "path": str(path), "file_name": path.name, "type": "advanced_zip"}
-
-
-@app.get("/api/backups")
-def list_backups():
-    rows = []
-    paths = [*ARCHIVE_DIR.glob("*.zip")]
-    for path in sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True):
-        rows.append(
-            {
-                "file_name": path.name,
-                "path": str(path),
-                "size_bytes": path.stat().st_size,
-                "created_at": datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds"),
-                "archive_type": "advanced_zip",
-            }
-        )
-    return {"items": rows}
-
-
 if __name__ == "__main__":
-    uvicorn.run("app:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=False)

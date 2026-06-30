@@ -1,37 +1,57 @@
 # AutoMarketIntel Backup Policy
 
-Backups must preserve local work and make recovery simple without requiring cloud services. The default workflow stays intentionally simple.
+Backups must preserve the local system without creating large Excel workbooks.
 
 ## Default Strategy
 
 - GitHub stores code and documentation.
-- SQLite stores the system data.
-- Excel Export stores the human-readable report view.
+- SQLite stores system data.
+- Raw uploads stay in `data/uploads/`.
 - Full project backups are created manually by compressing the whole project folder and naming the archive by date.
 
 ## Active Data Locations
 
 ```text
+data/product_selection.sqlite
 data/database/automarketintel.sqlite
-data/exports/AutoMarketIntel_Master_YYYYMMDD_HHMMSS.xlsx
 data/uploads/
 ```
 
-The current stable app may still use the legacy SQLite path during migration:
+Do not delete either SQLite database during migration.
 
-```text
-data/product_selection.sqlite
-```
+## Removed Workflow
 
-Do not delete either database file during migration.
+The system no longer creates Excel backup workbooks or master Excel exports.
+
+Removed from the active app:
+
+- `导出主控表 Excel` button
+- `/api/export`
+- `/api/export/build`
+- Excel-generating backup flow
+
+Excel files are still supported as import sources when parsing SellerSprite, Keepa, category reports, CSV, and related source files.
+
+## SQLite Backup Export / Restore
+
+The active backup format is SQLite.
+
+The Files page provides:
+
+- Export SQLite database backup: downloads a timestamped `.sqlite` snapshot.
+- Check backup file: validates SQLite format, integrity, required core tables, and table counts without modifying current data.
+- Import and restore database: replaces the current SQLite database after two confirmations.
+
+Restore behavior:
+
+- The restore is a full database replacement, not a merge.
+- The system creates a `Before_Restore_DB_YYYYMMDD_HHMMSS.sqlite` snapshot before replacing the current database.
+- Required core tables are checked before restore.
+- This avoids mixing backup rows into current data, which is the main way data pollution would happen.
 
 ## Full Project Backup
 
-For complete backups, manually compress the whole project folder and name the archive by date.
-
-For normal daily use, click "导出主控表 Excel". The system writes the readable workbook to `data/exports/`.
-
-The web app does not create or list advanced ZIP backups.
+For complete recovery, manually compress the whole project folder and name the archive by date.
 
 ## GitHub Rule
 

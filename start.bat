@@ -27,6 +27,7 @@ if errorlevel 1 (
 
 echo.
 echo Starting server at http://127.0.0.1:8000
+echo LAN access is enabled on port 8000. Use this computer's local IP from another device.
 echo Keep this window open while using the system.
 echo.
 
