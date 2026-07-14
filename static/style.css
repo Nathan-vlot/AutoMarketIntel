@@ -150,6 +150,84 @@ main {
   gap: 16px;
   margin-bottom: 18px;
 }
+.envBadge {
+  min-width: 240px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.envBadge strong {
+  display: block;
+  color: #0f172a;
+  font-size: 13px;
+}
+.envBadge.production {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.envBadge.test {
+  border-color: #38bdf8;
+  background: #f0f9ff;
+}
+.categoryMetadataForm {
+  display: grid;
+  grid-template-columns: minmax(110px, .7fr) minmax(180px, 1fr) minmax(180px, 1fr) minmax(220px, 1.4fr) auto minmax(80px, auto);
+  gap: 10px;
+  align-items: end;
+  margin: 12px 0 14px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.categoryMetadataForm label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #64748b;
+}
+.categoryMetadataForm input {
+  height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0 10px;
+  background: white;
+  color: #0f172a;
+}
+.categoryUpdateBox {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(220px, auto) auto;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+.categoryUpdateBox strong {
+  color: #0f172a;
+}
+.categoryManualAsinForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 10px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.categoryManualAsinForm input {
+  width: 220px;
+  min-width: 180px;
+  height: 36px;
+}
 h1 {
   margin: 0 0 6px;
   font-size: 24px;
@@ -388,6 +466,60 @@ button.secondary:hover {
   font-size: 13px;
   font-weight: 700;
 }
+.asinGroup {
+  margin: 0 0 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.asinGroup summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+.asinGroup summary strong {
+  font-size: 14px;
+}
+.asinGroup summary span {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.asinGroup .tableWrap {
+  border: 0;
+  border-radius: 0;
+}
+.productLibrarySection {
+  margin-bottom: 18px;
+}
+.productLibrarySection > h3 {
+  margin: 12px 0 10px;
+  color: #172033;
+}
+.librarySummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: #475569;
+  font-size: 13px;
+}
+.librarySummary span {
+  border: 1px solid #dbe3ef;
+  border-radius: 6px;
+  padding: 6px 9px;
+  background: #f8fafc;
+}
+.librarySummary strong {
+  color: #1d4ed8;
+  font-size: 14px;
+}
 .platformNameBtn {
   display: grid;
   gap: 4px;
@@ -449,7 +581,28 @@ button.secondary:hover {
   background: #ffffff;
 }
 .platformIdentity h3 {
-  margin-top: 0;
+  margin: 0;
+}
+.platformTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.platformQuickAsin {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.platformQuickAsin input {
+  width: 168px;
+  min-width: 148px;
+  height: 36px;
+}
+.platformQuickAsin button {
+  height: 36px;
+  padding: 0 12px;
 }
 .platformIntro {
   max-width: 880px;
@@ -576,6 +729,7 @@ button.secondary:hover {
   align-items: start;
 }
 .vehicleIdentity.hasImage h3,
+.vehicleIdentity.hasImage .platformTitleRow,
 .vehicleIdentity.hasImage p {
   grid-column: 2;
 }
@@ -613,6 +767,34 @@ button.secondary:hover {
 .vehicleStats span {
   color: #64748b;
   font-size: 12px;
+}
+.vehicleWikiBox {
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 12px;
+  margin: 0 0 14px;
+  line-height: 1.55;
+}
+.vehicleWikiBox strong {
+  display: block;
+  color: #172033;
+  margin-bottom: 6px;
+}
+.vehicleWikiBox p {
+  color: #334155;
+}
+.sourceLine {
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 12px;
+}
+.textLink {
+  color: #2563eb;
+  text-decoration: none;
+}
+.textLink:hover {
+  text-decoration: underline;
 }
 .detailEmpty {
   color: #64748b;
@@ -1126,6 +1308,24 @@ button.danger:hover {
   border-radius: 5px;
   vertical-align: middle;
 }
+.imageHoverPreview {
+  position: fixed;
+  z-index: 9999;
+  width: 280px;
+  height: 280px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28);
+  pointer-events: none;
+}
+.imageHoverPreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
 .asinWithThumb {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
@@ -1183,6 +1383,10 @@ button.danger:hover {
 .statusBadge.warn {
   background: #fef3c7;
   color: #92400e;
+}
+.statusBadge.danger {
+  background: #fee2e2;
+  color: #991b1b;
 }
 .statusBadge.ok {
   background: #dcfce7;
@@ -1244,6 +1448,54 @@ button.danger:hover {
   border: 1px solid #dbe3ef;
   border-radius: 8px;
   background: #f8fafc;
+}
+.fitmentSuggestionPanel {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: #ffffff;
+}
+.suggestionSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.suggestionSummary div {
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  padding: 10px;
+  background: #f8fafc;
+}
+.suggestionSummary span {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.suggestionSummary strong {
+  color: #0f172a;
+}
+.suggestionGrid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.5fr) minmax(220px, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.chipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.chipList span {
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
 }
 .compactHeader {
   margin-bottom: 8px;
@@ -1625,14 +1877,25 @@ textarea {
 }
 .textPasteForm {
   display: grid;
-  grid-template-columns: 260px 1fr auto;
+  grid-template-columns: 180px minmax(420px, 1fr) auto;
   gap: 12px;
   align-items: start;
   margin-bottom: 12px;
 }
+.textEntrySide {
+  display: grid;
+  gap: 8px;
+}
+.textEntrySide input {
+  width: 100%;
+}
+.textEntrySide input[name="category_code"] {
+  max-width: 96px;
+}
 .textPasteForm textarea {
-  min-height: 150px;
+  min-height: 260px;
   grid-column: auto;
+  resize: vertical;
 }
 .gridForm {
   display: grid;
@@ -1715,7 +1978,7 @@ td {
   .tab { min-width: 100px; text-align: center; }
   main { margin-left: 0; padding: 14px; }
   .topbar, .uploadBox, .cacheBox { grid-template-columns: 1fr; display: grid; }
-  .kpis, .categoryMetrics, .decisionGrid, .dashboardGrid, .gridForm, .chartGrid, .inlineForm, .dangerBox, .databaseBackupBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights, .scoreDimensionGrid, .scoreStandardMeta, .missingDimensionGrid, .vehicleJumpBar, .vehicleDetailHeader, .vehicleStats, .vehicleColumnBrowser, .fitmentCascade { grid-template-columns: 1fr; }
+  .kpis, .categoryMetrics, .decisionGrid, .dashboardGrid, .gridForm, .chartGrid, .inlineForm, .dangerBox, .databaseBackupBox, .textPasteForm, .analysisSearch, .detailMain, .detailGrid, .profitPie, .scoreWeights, .scoreDimensionGrid, .scoreStandardMeta, .missingDimensionGrid, .vehicleJumpBar, .vehicleDetailHeader, .vehicleStats, .vehicleColumnBrowser, .fitmentCascade, .suggestionSummary, .suggestionGrid { grid-template-columns: 1fr; }
   .missingHeader, .missingItem > div { display: grid; }
   .scoreStandardHeader { display: grid; }
   .textPasteForm textarea { grid-column: 1; }

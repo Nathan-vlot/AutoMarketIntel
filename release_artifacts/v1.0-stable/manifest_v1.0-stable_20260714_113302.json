@@ -1,0 +1,52 @@
+{
+  "version": "v1.0-stable",
+  "created_at": "2026-07-14T11:33:02",
+  "archive": "C:\\Users\\admin\\Documents\\Auto-Projects\\AutoMarket\\release_artifacts\\v1.0-stable\\AutoMarketIntel_v1.0-stable_20260714_113302.zip",
+  "root": "C:\\Users\\admin\\Documents\\Auto-Projects\\AutoMarket",
+  "database_snapshots": {
+    "production": "C:\\Users\\admin\\Documents\\Auto-Projects\\AutoMarket\\data\\production\\database_backups\\prod_v1.0-stable_20260714_113302.sqlite",
+    "test": "C:\\Users\\admin\\Documents\\Auto-Projects\\AutoMarket\\data\\production\\database_backups\\test_v1.0-stable_20260714_113302.sqlite"
+  },
+  "counts": {
+    "categories": 25,
+    "category_related_asin": 1575,
+    "product_edits": 89,
+    "vehicles": 75,
+    "asin_fitments": 170,
+    "platforms": 4
+  },
+  "included": {
+    "files": [
+      "VERSION",
+      "README.md",
+      "CHANGELOG.md",
+      "requirements.txt",
+      "requirements-ocr.txt",
+      "install.bat",
+      "start.bat",
+      "start_prod.py",
+      "start_test.py",
+      "stop.bat",
+      "app.py",
+      "config.py",
+      "excel_store.py",
+      "init_master.py",
+      "score_engine.py",
+      "seller_sprite_importer.py"
+    ],
+    "directories": [
+      "static",
+      "docs",
+      "scripts",
+      "scoring_skills"
+    ],
+    "database_snapshots_inside_archive": true
+  },
+  "excluded": [
+    ".venv",
+    ".git",
+    "__pycache__",
+    "raw upload caches",
+    "historical backup folders"
+  ]
+}

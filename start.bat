@@ -26,11 +26,11 @@ if errorlevel 1 (
 )
 
 echo.
-echo Starting server at http://127.0.0.1:8000
-echo LAN access is enabled on port 8000. Use this computer's local IP from another device.
+echo Starting production server at http://172.21.24.25:8000
+echo LAN access is fixed to 172.21.24.25 on port 8000.
 echo Keep this window open while using the system.
 echo.
 
-start "" "http://127.0.0.1:8000"
-python app.py
+start "" "http://172.21.24.25:8000"
+python start_prod.py
 pause

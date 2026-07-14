@@ -7,9 +7,14 @@ __pycache__/
 *$py.class
 
 # Local runtime data
+.env
+.env.*
+release_artifacts/
 data/auth_config.json
 data/cache_inbox/
 data/uploads/*
+data/production/
+data/test/
 data/exports/*
 data/outputs/
 data/version_backups/

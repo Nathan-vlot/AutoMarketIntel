@@ -4,14 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>改装产品选品工作台</title>
-  <link rel="stylesheet" href="/static/style.css?v=20260617-universal-platform" />
+  <link rel="stylesheet" href="/static/style.css?v=hill-score-skill-20260710" />
 </head>
 <body>
   <div id="authOverlay" class="authOverlay hidden">
     <form id="authForm" class="authPanel">
       <div class="authTitle">后台访问</div>
       <div class="authUser">用户 Nathan</div>
-      <input id="authPassword" type="password" autocomplete="current-password" placeholder="输入访问密码" required />
+      <input id="authPassword" type="password" autocomplete="current-password" placeholder="输入密码" required />
       <button type="submit">进入后台</button>
       <p id="authResult" class="hint compactHint"></p>
     </form>
@@ -38,6 +38,7 @@
         <h1>北美汽车改装产品选品工作台</h1>
         <p id="status">正在连接本地数据库...</p>
       </div>
+      <div id="envBadge" class="envBadge">正在识别环境...</div>
       <div class="actions">
         <button id="btnRefresh">刷新</button>
         <button id="btnLogout" class="secondary" type="button">退出</button>
@@ -47,11 +48,11 @@
     <section id="tab-overview" class="panel">
       <div class="kpis">
         <div><span id="kFiles">0</span><label>文件</label></div>
-        <div><span id="kProducts">0</span><label>ASIN</label></div>
-        <div><span id="kManual">0</span><label>人工补充</label></div>
-        <div><span id="kCore">0</span><label>证据记录</label></div>
-        <div><span id="kOcr">0</span><label>OCR截图</label></div>
-        <div><span id="kScores">0</span><label>评分版本</label></div>
+        <div><span id="kProducts">0</span><label>总ASIN</label></div>
+        <div><span id="kCategories">0</span><label>品类个数</label></div>
+        <div><span id="kCore">0</span><label>车型库数量</label></div>
+        <div><span id="kOcr">0</span><label>平台数量</label></div>
+        <div><span id="kScores">V1.0</span><label>评分体系</label></div>
       </div>
       <h2 class="sectionTitle">事业部机会大盘</h2>
       <p class="hint compactHint">品类机会池来自不同关键词/样本口径，概览用“月销售额 ÷ 样本数”折算成样本平均 GMV；真实销售额仍以单份报告详情为准。</p>
@@ -112,6 +113,7 @@
             <option>Ignition System Platform</option>
             <option>Exhaust System Platform</option>
             <option>Suspension Platform</option>
+            <option>Powersports Mods</option>
           </select></label>
           <label class="wideField"><span>平台名称</span><input name="platform_name" placeholder="GM SBC/BBC HEI Ignition Platform" required /></label>
           <label><span>厂商</span><input name="manufacturer" placeholder="GM / Honda" /></label>
@@ -171,20 +173,16 @@
       <button id="btnRebuild">重新扫描文件夹并重建数据</button>
       <pre id="uploadResult"></pre>
 
-      <h3>粘贴产品文本</h3>
+      <h3>ASIN / 商品文本录入</h3>
       <form id="textEntryForm" class="textPasteForm">
-        <input name="asin" placeholder="ASIN，可留空，系统会从文本里识别" />
-        <textarea name="raw_text" placeholder="粘贴产品标题、属性、About this item、替换编号等文本" required></textarea>
-        <button>解析并保存到 ASIN</button>
+        <div class="textEntrySide">
+          <input name="asin" placeholder="ASIN" />
+          <input name="category_code" placeholder="cat25" />
+        </div>
+        <textarea name="raw_text" placeholder="可选：粘贴产品标题、属性、About this item、Bullet Points、替换编号等文本；文本中包含 cat02 会自动关联品类"></textarea>
+        <button>保存 ASIN 信息</button>
       </form>
       <pre id="textEntryResult"></pre>
-      <h3>Amazon 商品网址</h3>
-      <form id="amazonUrlForm" class="inlineForm">
-        <input name="asin" placeholder="输入 ASIN，系统按 Amazon US 规则生成链接并尝试读取标题/品牌/首图" required />
-        <input name="url" placeholder="Amazon URL 可选，不填则自动使用 https://www.amazon.com/dp/{ASIN}" />
-        <button>获取基础信息</button>
-      </form>
-      <pre id="amazonUrlResult"></pre>
       <h3>截图 OCR 汇总</h3>
       <div id="ocrTable"></div>
     </section>
@@ -201,6 +199,14 @@
         <input id="categoryFileInput" type="file" accept=".xlsx,.xls" />
         <button id="btnUploadCategory" type="button">上传卖家精灵品类 Excel</button>
       </div>
+      <form id="categoryCreateForm" class="categoryManualAsinForm">
+        <input name="category_code" placeholder="编码可选，如 cat02" />
+        <input name="category_name" placeholder="新建小品类名称" required />
+        <input name="category_name_en" placeholder="英文名，可选" />
+        <input name="category_keywords" placeholder="关键词，可选" />
+        <button type="submit">新建品类</button>
+        <span id="categoryCreateResult" class="hint compactHint">适合先建小品类，再一个个加入 ASIN。</span>
+      </form>
       <pre id="categoryUploadResult"></pre>
       <div id="categoryLibraryTable"></div>
     </section>
@@ -215,6 +221,33 @@
           <button id="btnBackToCategories" type="button">返回品类机会池</button>
         </div>
       </div>
+      <form id="categoryMetadataForm" class="categoryMetadataForm">
+        <label><span>品类编码</span><input name="category_code" placeholder="cat02" /></label>
+        <label><span>品类名称</span><input name="category_name" placeholder="手动填写品类名称" /></label>
+        <label><span>英文品类</span><input name="category_name_en" placeholder="可留空" /></label>
+        <label class="wideField"><span>关键词</span><input name="category_keywords" placeholder="可留空，后续补充" /></label>
+        <button type="submit">保存名称</button>
+        <span id="categoryMetadataResult" class="hint compactHint"></span>
+      </form>
+      <div class="categoryUpdateBox">
+        <div>
+          <strong>更新本品类 ASIN 数据</strong>
+          <p class="hint compactHint">支持 Current Top 明细、US-product-sales 历史、Bullet Points/Product Info。只匹配当前品类已保留 ASIN；补齐标题、品牌、图片、价格、评论、五点、销量等字段。新 ASIN 和已剔除 ASIN 都跳过；不会改变 Top5 / CR4 / 人工状态。</p>
+        </div>
+        <input id="categorySampleUpdateInput" type="file" accept=".xlsx,.xls" />
+        <button id="btnUpdateCategorySamples" type="button">更新 ASIN 数据</button>
+      </div>
+      <pre id="categorySampleUpdateResult"></pre>
+      <div class="categoryUpdateBox marketUpdateBox">
+        <div>
+          <strong>BSR 样本补行业数据</strong>
+          <p class="hint compactHint">上传 Market Analysis Top100；按 ASIN 补 Market 字段。BSR 样本顺序不变，Market-only 沉底观察，BSR 缺 Market 会标红提示。</p>
+        </div>
+        <input id="categoryMarketOverlayInput" type="file" accept=".xlsx,.xls" />
+        <button id="btnPreviewMarketOverlay" type="button">预览匹配</button>
+        <button id="btnImportMarketOverlay" type="button">导入 Market 数据</button>
+      </div>
+      <pre id="categoryMarketOverlayResult"></pre>
       <div class="sourceTabs">
         <button class="sourceTab categorySubTab active" data-category-subtab="overview">市场概览</button>
         <button class="sourceTab categorySubTab" data-category-subtab="trend">趋势分析</button>
@@ -247,9 +280,8 @@
         <button>保存人工记录</button>
       </form>
       <pre id="manualResult"></pre>
-      <h3>品牌库</h3>
-      <div id="brandLibraryTable"></div>
       <h3>ASIN 产品库</h3>
+      <div id="productLibrarySummary" class="librarySummary"></div>
       <div class="toolbar">
         <select id="productLibraryCategorySelect">
           <option value="">全部 Amazon 品类</option>
@@ -260,6 +292,8 @@
       </div>
       <pre id="productLibraryUpdateResult"></pre>
       <div id="productLibraryTable"></div>
+      <h3>品牌库</h3>
+      <div id="brandLibraryTable"></div>
     </section>
 
     <section id="tab-productDetail" class="panel hidden">
@@ -307,27 +341,37 @@
       </form>
       </div>
       <div id="asinV1MissingData" class="asinMissingData"></div>
+      <section class="fitmentSuggestionPanel">
+        <div class="detailHeader compactHeader">
+          <div>
+            <h3>系统建议适配判断</h3>
+            <p class="hint">仅作为候选证据展示；确认前不会写入车型库或发动机适配库。</p>
+          </div>
+        </div>
+        <div id="fitmentSuggestionBox"></div>
+      </section>
       <pre id="productEditResult"></pre>
       <section class="fitmentSection">
         <div class="detailHeader compactHeader">
           <div>
-            <h3>ASIN适配平台 / ASIN Platform Fitment</h3>
-            <p class="hint">外部只显示入口和已关联结果；平台型产品可选择/新建平台，常规通用件可直接加入通用适配。</p>
+            <h3>ASIN适配对象 / ASIN Fitment</h3>
+            <p class="hint">具体车型和平台线索统一显示在这里；平台线索只是待确认范围，具体适配要关联到每一个车型。</p>
           </div>
         </div>
         <div class="wideField fitmentPickerBlock">
           <div class="fitmentPickerSummary">
             <div>
-              <div class="subSectionTitle">关联已有平台</div>
+              <div class="subSectionTitle">关联车型 / 平台</div>
               <p id="selectedPlatformSummary" class="hint compactHint">尚未关联平台</p>
             </div>
             <div class="buttonRow">
+              <button id="btnOpenVehiclePicker" type="button" class="secondary">选择 / 新建车型</button>
               <button id="btnAddUniversalPlatformFitment" type="button" class="secondary">加入通用适配</button>
               <button id="btnOpenPlatformFitmentPicker" type="button" class="secondary">选择 / 新建平台</button>
             </div>
           </div>
         </div>
-        <h3>当前 ASIN 已适配平台</h3>
+        <h3>当前 ASIN 已适配对象</h3>
         <div id="platformFitmentTable"></div>
       </section>
       <div id="platformFitmentModal" class="modalOverlay hidden">
@@ -362,6 +406,7 @@
                 <option>Ignition System Platform</option>
                 <option>Exhaust System Platform</option>
                 <option>Suspension Platform</option>
+                <option>Powersports Mods</option>
               </select></label>
               <label class="wideField"><span>新建平台名称</span><input name="platform_name" placeholder="GM SBC/BBC HEI Ignition Platform" /></label>
               <label><span>厂商</span><input name="manufacturer" placeholder="GM / Honda" /></label>
@@ -582,7 +627,7 @@
       <h3>Amazon Opportunity Score 整体排行</h3>
       <div class="inlineForm compact scoreRankingToolbar">
         <select id="scoreRankingVersion"></select>
-        <button id="btnLoadScoreRanking" type="button">切换评分版本</button>
+        <button id="btnLoadScoreRanking" type="button">切换并重新计算</button>
       </div>
       <p id="scoreRankingHint" class="hint compactHint"></p>
       <div id="scorePreviewTable"></div>
@@ -637,7 +682,7 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=asin-v1-missing-data"></script>
+  <script src="/static/app.js?v=hill-score-skill-20260710"></script>
 </body>
 </html>
 

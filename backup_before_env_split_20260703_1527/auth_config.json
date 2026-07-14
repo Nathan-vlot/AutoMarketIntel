@@ -1,0 +1,21 @@
+{
+  "username": "Nathan",
+  "salt": "290c786610a53ce9e2cd15a9f254f6d5",
+  "password_hash": "36457becac3d16a0dd39df83f4e967c87eb71953ff1111d2bf0cf986494e0c75",
+  "updated_at": "2026-07-01T19:05:21",
+  "guest_password_hash": "0f4abe1c28bd278683cebb32817bc5c76f0b8b119612c576e8aa0569da7ba1b9",
+  "trusted_devices": [
+    {
+      "token_hash": "9125e43411314ce905982f93fe4c6f3ac13988743632de07a7f305b581c52e42",
+      "client_ip": "172.21.19.193",
+      "created_at": "2026-07-01T16:49:45",
+      "last_label": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36"
+    },
+    {
+      "token_hash": "06e0a70f731334a659ab6638d710413b992ea06dcdb7d33bcd40a4a2afa6d179",
+      "client_ip": "127.0.0.1",
+      "created_at": "2026-07-01T19:05:21",
+      "last_label": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"
+    }
+  ]
+}

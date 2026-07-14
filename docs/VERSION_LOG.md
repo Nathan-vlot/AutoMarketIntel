@@ -1,5 +1,25 @@
 # AutoMarketIntel Version Log
 
+## v1.0 Stable
+
+Date: 2026-07-14
+
+Scope:
+
+- Established AutoMarketIntel as a North America automotive aftermarket product selection system.
+- Added production/test database separation and fixed production service access through `172.21.24.25:8000`.
+- Added Amazon Opportunity Score V1.0 and Hill scoring support.
+- Standardized Market Analysis as the core category sample basis.
+- Added ASIN product library enrichment, category sample image fallback, and background ASIN image backfill.
+- Added vehicle/platform fitment workflows, Excel fitment imports, and background vehicle Wikipedia image/summary enrichment.
+- Added V1.0 release notes and local release archive process.
+
+Compatibility:
+
+- Production database remains `data/production/prod.sqlite`.
+- Test database remains `data/test/test.sqlite`.
+- Existing V0.x tags are kept for historical rollback.
+
 ## Backup Export Cleanup
 
 Date: 2026-06-30

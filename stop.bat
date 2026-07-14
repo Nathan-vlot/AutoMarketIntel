@@ -6,7 +6,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$connections = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue; " ^
   "$pids = @($connections | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -and $_ -ne 0 }); " ^
   "Write-Host ''; Write-Host 'AutoMarketIntel local server stop helper'; Write-Host ''; " ^
-  "if (-not $pids.Count) { Write-Host 'No local server is listening on http://127.0.0.1:8000.'; Write-Host 'Nothing to stop.'; exit 0 }; " ^
+  "if (-not $pids.Count) { Write-Host 'No production server is listening on http://172.21.24.25:8000.'; Write-Host 'Nothing to stop.'; exit 0 }; " ^
   "Write-Host 'Found local process(es) using port 8000:'; foreach ($processId in $pids) { Get-Process -Id $processId -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, Path | Format-List }; " ^
   "$confirm = Read-Host 'Stop this local server now? Type Y to continue'; if ($confirm -notin @('Y','y')) { Write-Host 'Cancelled. Server was not stopped.'; exit 0 }; " ^
   "foreach ($processId in $pids) { Stop-Process -Id $processId -ErrorAction SilentlyContinue }; Start-Sleep -Seconds 2; " ^

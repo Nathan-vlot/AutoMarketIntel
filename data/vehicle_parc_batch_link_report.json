@@ -1,0 +1,2053 @@
+{
+  "before": {
+    "vehicles": 23,
+    "fitments": 22
+  },
+  "after": {
+    "vehicles": 23,
+    "fitments": 22
+  },
+  "vehicle_notes": {
+    "matched": 23,
+    "updated": 0
+  },
+  "products_scanned": 41,
+  "with_candidates": 12,
+  "existing_fitment_skipped": 3,
+  "auto_created": 0,
+  "results": [
+    {
+      "asin": "B00029KC3E",
+      "title": "Thermo-Tec 14010 3 ft. 5/8\" - 1\" I.D. Thermo-Sleeve",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B00099HVN6",
+      "title": "OPTIMA® Batteries High Performance 6V REDTOP® Sealed AGM Car, Truck and SUV Starting Battery, 800 CCA, SAE Terminal, Maintenance Free, Versatile Mounting, 6 Vol",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B000MSBUA4",
+      "title": "OPTIMA® Batteries High Performance D34/78 YELLOWTOP® Dual Purpose Sealed AGM Car, Truck and SUV Battery, 750 CCA, Dual Terminal, Maintenance Free, Versatile Mou",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0013ZGZ9Q",
+      "title": "OPTIMA® Batteries High Performance D51R YELLOWTOP® Dual Purpose Sealed AGM Car, Truck and SUV Battery, 450 CCA, Maintenance Free, Versatile Mounting",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B001CBMXNI",
+      "title": "OPTIMA® Batteries High Performance 78 REDTOP® Sealed AGM Car, Truck and SUV Starting Battery, 800 CCA, Side Terminals, Maintenance Free, Versatile Mounting",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0039Z1UWA",
+      "title": "Design Engineering 10395 Reflect-A-Gold 1.5\" x 30' | High-Temperature Heat Reflective Adhesive-Backed Insulation Tape/Wrap | Made in USA",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0039Z5TUY",
+      "title": "Design Engineering, Inc. 10394 Reflect-A-Gold 1.5\" x 15' High-Temperature, Heat-Reflective, Adhesive-Backed, Insulation Tape/Wrap. Made in America.",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B004SRTN3Q",
+      "title": "OPTIMA® Batteries High Performance D27F YELLOWTOP® Dual Purpose Sealed AGM Car, Truck and SUV Battery, 830 CCA, Maintenance Free, Versatile Mounting",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0051UPJIC",
+      "title": "Heatshield Products 176005 Heatshield Armor Kit 1/2\" Thick x 1' Wide x 5' Long Exhaust Heat Shield Kit with 4 Stainless Steel Locking Ties",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B008FY5UF8",
+      "title": "Odyssey Batteries 34R-PC1500T Automotive/Light Truck and Van Battery",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 1,
+      "candidates": [
+        {
+          "brand": "Honda",
+          "model": "Odyssey",
+          "year_start": 2012,
+          "year_end": 2012,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 1110006.0,
+            "vio_total": 1184828.0,
+            "rows": 3,
+            "engines": [
+              {
+                "engine": "3.5L V 6 cyl GAS",
+                "vio": 1184828.0
+              }
+            ]
+          },
+          "parc_vio_usa": 1110006.0,
+          "parc_vio_total": 1184828.0,
+          "parc_top_engines": [
+            {
+              "engine": "3.5L V 6 cyl GAS",
+              "vio": 1184828.0
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 1,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B00B82XA3S",
+      "title": "Design Engineering 010123 2\" x 25' Pipe Wrap Kit with 4 Locking Ties - Titanium",
+      "existing_fitments": 0,
+      "fitment_type": "universal",
+      "confidence": 62,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B06XBGL41L",
+      "title": "JDMSPEED New Spark Plug Wire Set Replacement for Honda Civic Del Sol EG EK EJ D15 D16 Spiral Core 92-00",
+      "existing_fitments": 1,
+      "fitment_type": "engine_platform",
+      "confidence": 68,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B06XC2ZX63",
+      "title": "JDMSPEED New 10.5mm Spark Plug Wire Set Replacement for HEI SBC BBC 350 383 454 Electronic",
+      "existing_fitments": 0,
+      "fitment_type": "engine_platform",
+      "confidence": 88,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B076G82DX3",
+      "title": "JDMSPEED High Performance Spark Plug Ignition Wire for 2000-2009 Chevy GMC V8",
+      "existing_fitments": 1,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 1,
+      "candidates": [
+        {
+          "brand": "Chevrolet",
+          "model": "Chevy",
+          "year_start": 2000,
+          "year_end": 2009,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 0,
+            "vio_total": 419529.98,
+            "rows": 13,
+            "engines": [
+              {
+                "engine": "1.6L L 4 cyl GAS",
+                "vio": 375997.98
+              },
+              {
+                "engine": "1.4L L 4 cyl GAS",
+                "vio": 43532.0
+              }
+            ]
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 419529.98,
+          "parc_top_engines": [
+            {
+              "engine": "1.6L L 4 cyl GAS",
+              "vio": 375997.98
+            },
+            {
+              "engine": "1.4L L 4 cyl GAS",
+              "vio": 43532.0
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 1,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B07HFXR4W7",
+      "title": "STETION Quick Release Latch License Plate Lock Clip 1.25\" Diameter Aluminum Alloy Car Hood Pins Lock Clip Kit for Bumper Hood License Plate (2 Pack - Black)",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B07PJRXQ3J",
+      "title": "Rough Country Cold Air Intake for Chevy Silverado & GMC Sierra 1500 (2014-2018) 5.3L/6.2L - Increases Horsepower, Towing Power & Acceleration",
+      "existing_fitments": 0,
+      "fitment_type": "brand_or_product_term",
+      "confidence": 78,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B082VH33Y4",
+      "title": "4 inch Cold Air Intake Black Tube + Heat Shield for 1999-2006 GMC/Chevy V8 4.8L/5.3L/6.0L Silverado 1500/2500/3500 Black",
+      "existing_fitments": 20,
+      "fitment_type": "brand_or_product_term",
+      "confidence": 66,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B084X5V8RR",
+      "title": "Range Technology RA003B AFM/DFM Disabler-Blue",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B088LJ4QF6",
+      "title": "10.5mm High Performance Spark Plug Wire Set Fit for HEI BBC SBC 350 454 383 Electronic by Lucky Seven",
+      "existing_fitments": 0,
+      "fitment_type": "engine_platform",
+      "confidence": 88,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B08XBF15J9",
+      "title": "Side Window Louvers Air Vent Scoop Shades Cover Blinds ABS for Dodge Charger 2011-2021 (Black)",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 5,
+      "candidates": [
+        {
+          "brand": "Dodge",
+          "model": "Charger",
+          "year_start": 2011,
+          "year_end": 2021,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 5855903.0,
+            "vio_total": 6095067.0,
+            "rows": 109,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl FLEX",
+                "vio": 3178184.5
+              },
+              {
+                "engine": "5.7L V 8 cyl GAS",
+                "vio": 1690189.0
+              },
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 634176.5
+              },
+              {
+                "engine": "6.4L V 8 cyl GAS",
+                "vio": 480104.0
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 112048.0
+              }
+            ]
+          },
+          "parc_vio_usa": 5855903.0,
+          "parc_vio_total": 6095067.0,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl FLEX",
+              "vio": 3178184.5
+            },
+            {
+              "engine": "5.7L V 8 cyl GAS",
+              "vio": 1690189.0
+            },
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 634176.5
+            },
+            {
+              "engine": "6.4L V 8 cyl GAS",
+              "vio": 480104.0
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 112048.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Dodge",
+          "model": "Challenger",
+          "year_start": 2011,
+          "year_end": 2021,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 3854392.0,
+            "vio_total": 3992479.0,
+            "rows": 114,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl FLEX",
+                "vio": 1224344.0
+              },
+              {
+                "engine": "5.7L V 8 cyl GAS",
+                "vio": 1015118.0
+              },
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 860790.0
+              },
+              {
+                "engine": "6.4L V 8 cyl GAS",
+                "vio": 643298.0
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 248929.0
+              }
+            ]
+          },
+          "parc_vio_usa": 3854392.0,
+          "parc_vio_total": 3992479.0,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl FLEX",
+              "vio": 1224344.0
+            },
+            {
+              "engine": "5.7L V 8 cyl GAS",
+              "vio": 1015118.0
+            },
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 860790.0
+            },
+            {
+              "engine": "6.4L V 8 cyl GAS",
+              "vio": 643298.0
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 248929.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Dodge",
+          "model": "Fit",
+          "year_start": 2011,
+          "year_end": 2021,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "Indian",
+          "model": "Challenger",
+          "year_start": 2011,
+          "year_end": 2021,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 2851.41,
+            "vio_total": 5702.83,
+            "rows": 4,
+            "engines": [
+              {
+                "engine": "-L - - cyl U/K",
+                "vio": 5702.83
+              }
+            ]
+          },
+          "parc_vio_usa": 2851.41,
+          "parc_vio_total": 5702.83,
+          "parc_top_engines": [
+            {
+              "engine": "-L - - cyl U/K",
+              "vio": 5702.83
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "",
+          "model": "Challenger",
+          "year_start": 2011,
+          "year_end": 2021,
+          "candidate_source": "built_in_rule",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": []
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 5,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 5
+      }
+    },
+    {
+      "asin": "B08Y8DJB9H",
+      "title": "Seven Sparta Hood Latches Aluminum Hood Catch Compatible with Jeep Wrangler JK/JKU 2007-2017, JL/JLU 2018-2022 & Jeep Gladiator 2020-2022, 1 Pair (Base)",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 73,
+      "candidate_count": 4,
+      "candidates": [
+        {
+          "brand": "Jeep",
+          "model": "Wrangler",
+          "year_start": 2007,
+          "year_end": 2017,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 12220782.0,
+            "vio_total": 13166003.0,
+            "rows": 33,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 9248149.0
+              },
+              {
+                "engine": "3.8L V 6 cyl GAS",
+                "vio": 3917854.0
+              }
+            ]
+          },
+          "parc_vio_usa": 12220782.0,
+          "parc_vio_total": 13166003.0,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 9248149.0
+            },
+            {
+              "engine": "3.8L V 6 cyl GAS",
+              "vio": 3917854.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Jeep",
+          "model": "Wrangler",
+          "year_start": 2018,
+          "year_end": 2022,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 4426617.0,
+            "vio_total": 4790907.01,
+            "rows": 45,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 2779550.86
+              },
+              {
+                "engine": "2.0L L 4 cyl GAS",
+                "vio": 1060843.68
+              },
+              {
+                "engine": "2.0L L 4 cyl MILD HYBRID EV-GAS (MHEV)",
+                "vio": 564515.35
+              },
+              {
+                "engine": "2.0L L 4 cyl PLUG-IN HYBRID EV-GAS (PHEV)",
+                "vio": 201725.0
+              },
+              {
+                "engine": "3.0L V 6 cyl DIESEL",
+                "vio": 124831.02
+              }
+            ]
+          },
+          "parc_vio_usa": 4426617.0,
+          "parc_vio_total": 4790907.01,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 2779550.86
+            },
+            {
+              "engine": "2.0L L 4 cyl GAS",
+              "vio": 1060843.68
+            },
+            {
+              "engine": "2.0L L 4 cyl MILD HYBRID EV-GAS (MHEV)",
+              "vio": 564515.35
+            },
+            {
+              "engine": "2.0L L 4 cyl PLUG-IN HYBRID EV-GAS (PHEV)",
+              "vio": 201725.0
+            },
+            {
+              "engine": "3.0L V 6 cyl DIESEL",
+              "vio": 124831.02
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Jeep",
+          "model": "Gladiator",
+          "year_start": 2018,
+          "year_end": 2022,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 1117118.0,
+            "vio_total": 1170063.01,
+            "rows": 13,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 1125226.01
+              },
+              {
+                "engine": "3.0L V 6 cyl DIESEL",
+                "vio": 44837.0
+              }
+            ]
+          },
+          "parc_vio_usa": 1117118.0,
+          "parc_vio_total": 1170063.01,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 1125226.01
+            },
+            {
+              "engine": "3.0L V 6 cyl DIESEL",
+              "vio": 44837.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Jeep",
+          "model": "Wrangler JK",
+          "year_start": 2018,
+          "year_end": 2022,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 697420.0,
+            "vio_total": 770240.0,
+            "rows": 2,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 770240.0
+              }
+            ]
+          },
+          "parc_vio_usa": 697420.0,
+          "parc_vio_total": 770240.0,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 770240.0
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 4,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 4
+      }
+    },
+    {
+      "asin": "B093X3XWNP",
+      "title": "S&S Diesel Motorsport® Gen2.1 CP4.2 Disaster Prevention Kit Compatible with 2011+ 6.7 Powerstroke (CP4-6.7F-BP-G2.1)",
+      "existing_fitments": 0,
+      "fitment_type": "engine_platform",
+      "confidence": 68,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B09HS575WH",
+      "title": "CKE for 11th Gen Civic Sedan Compatible with Honda Civic 2026 2025 2024 2023 2022 Accessories Car Exterior Rear Side Window Louvers Air Vent Scoop Shades Cover ",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 1,
+      "candidates": [
+        {
+          "brand": "Honda",
+          "model": "Civic",
+          "year_start": 2021,
+          "year_end": 2026,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 1419111.0,
+            "vio_total": 1633421.99,
+            "rows": 20,
+            "engines": [
+              {
+                "engine": "2.0L L 4 cyl GAS",
+                "vio": 936087.0
+              },
+              {
+                "engine": "1.5L L 4 cyl GAS",
+                "vio": 697334.99
+              }
+            ]
+          },
+          "parc_vio_usa": 1419111.0,
+          "parc_vio_total": 1633421.99,
+          "parc_top_engines": [
+            {
+              "engine": "2.0L L 4 cyl GAS",
+              "vio": 936087.0
+            },
+            {
+              "engine": "1.5L L 4 cyl GAS",
+              "vio": 697334.99
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 1,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B09K75RSP6",
+      "title": "YHCDSEA for Model Y Side Window Louver Cover Sport Style for Tesla Model Y 2021 2022 2023 2024 2025 2026 Accessories (Glossy Carbon Fiber Pattern)",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B09MFWX7TW",
+      "title": "for Honda 10th Gen Civic 2016-2021 Rear Side Window Louver Decorate Cover Rear Air Vent Window Louvers Blinds Covers Auto Accessories (for 10th Gen Civic Sedan,",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 2,
+      "candidates": [
+        {
+          "brand": "Honda",
+          "model": "Civic",
+          "year_start": 2016,
+          "year_end": 2021,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 11651295.0,
+            "vio_total": 13725082.96,
+            "rows": 32,
+            "engines": [
+              {
+                "engine": "2.0L L 4 cyl GAS",
+                "vio": 8266696.0
+              },
+              {
+                "engine": "1.5L L 4 cyl GAS",
+                "vio": 5458386.96
+              }
+            ]
+          },
+          "parc_vio_usa": 11651295.0,
+          "parc_vio_total": 13725082.96,
+          "parc_top_engines": [
+            {
+              "engine": "2.0L L 4 cyl GAS",
+              "vio": 8266696.0
+            },
+            {
+              "engine": "1.5L L 4 cyl GAS",
+              "vio": 5458386.96
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Honda",
+          "model": "Fit",
+          "year_start": 2016,
+          "year_end": 2021,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 1495094.0,
+            "vio_total": 1703469.99,
+            "rows": 15,
+            "engines": [
+              {
+                "engine": "1.5L L 4 cyl GAS",
+                "vio": 1703469.99
+              }
+            ]
+          },
+          "parc_vio_usa": 1495094.0,
+          "parc_vio_total": 1703469.99,
+          "parc_top_engines": [
+            {
+              "engine": "1.5L L 4 cyl GAS",
+              "vio": 1703469.99
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 2,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 2
+      }
+    },
+    {
+      "asin": "B09W5QDG24",
+      "title": "For Toyota Corolla 2020 2021 2022 2023 2024 2025 Rear Side Quarter Window Louver Decorate Cover Rear Air Vent Window Louvers Blinds Covers Auto Accessories (Bri",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 1,
+      "candidates": [
+        {
+          "brand": "Toyota",
+          "model": "Corolla",
+          "year_start": 2020,
+          "year_end": 2025,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 3794846.0,
+            "vio_total": 4353311.0,
+            "rows": 36,
+            "engines": [
+              {
+                "engine": "1.8L L 4 cyl GAS",
+                "vio": 2564362.0
+              },
+              {
+                "engine": "2.0L L 4 cyl GAS",
+                "vio": 1389399.0
+              },
+              {
+                "engine": "1.8L L 4 cyl FULL HYBRID EV-GAS (FHEV)",
+                "vio": 399550.0
+              }
+            ]
+          },
+          "parc_vio_usa": 3794846.0,
+          "parc_vio_total": 4353311.0,
+          "parc_top_engines": [
+            {
+              "engine": "1.8L L 4 cyl GAS",
+              "vio": 2564362.0
+            },
+            {
+              "engine": "2.0L L 4 cyl GAS",
+              "vio": 1389399.0
+            },
+            {
+              "engine": "1.8L L 4 cyl FULL HYBRID EV-GAS (FHEV)",
+              "vio": 399550.0
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 1,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0B58DWT1Z",
+      "title": "EVIL ENERGY Oil Catch Can, Universal Baffled Catch Can Kit with NBR Fuel Hose, 300ml Aluminum Air Oil Separator Tank for PCV System Silver",
+      "existing_fitments": 0,
+      "fitment_type": "universal",
+      "confidence": 62,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0BB7YZL93",
+      "title": "AFM/DFM Disabler Active Fuel Management Device AFM DFM Delete Compatible with V6 & V8 GM Motors AFM DFM DOD Disabler 5.3 Silverado",
+      "existing_fitments": 0,
+      "fitment_type": "engine_platform",
+      "confidence": 68,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0BTVMQKZQ",
+      "title": "4\" Cold Air Intake System + Heat Shield Compatible with 1999-2006 GMC/Chevy V8 4.8L/5.3L/6.0L Silverado 1500/2500/3500 (Black & Black)",
+      "existing_fitments": 0,
+      "fitment_type": "brand_or_product_term",
+      "confidence": 78,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0BZ889KLK",
+      "title": "AFM-DFM Disabler Active Fuel Management Disabler Compatible with V6 & V8 GM Motors",
+      "existing_fitments": 0,
+      "fitment_type": "engine_platform",
+      "confidence": 68,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0C7QD4TFV",
+      "title": "Hood Pins Kit for Car - Stainless Steel Hood Pin Lock Clip with Racing Lanyard for Fixing Car Hood Cover & Reduce Shaking - Universal Car Mods Exterior Accessor",
+      "existing_fitments": 0,
+      "fitment_type": "universal",
+      "confidence": 62,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0CRV8ZMS4",
+      "title": "Doaho Packs of 8 Universal Aluminum Vehicle Hood Pins-Quick Release Lock Latch Bumper-License Plate Lock Clip，Quick Release Lock Latch Bumper，Diameter 1.25 inch",
+      "existing_fitments": 0,
+      "fitment_type": "universal",
+      "confidence": 62,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0CTJNM7XQ",
+      "title": "AFM Disabler Active Fuel Management Delete Disabler AFM/DFM Disabler Compatible with V6 & V8 GM Motors AFM Disabler 5.3 Silverado (Chevy GMC Sierra GMC Yukon Ca",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 4,
+      "candidates": [
+        {
+          "brand": "Chevrolet",
+          "model": "Yukon",
+          "year_start": 2022,
+          "year_end": 2026,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Escalade",
+          "year_start": 2022,
+          "year_end": 2026,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Silverado",
+          "year_start": 2022,
+          "year_end": 2026,
+          "candidate_source": "built_in_rule",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Sierra",
+          "year_start": 2022,
+          "year_end": 2026,
+          "candidate_source": "built_in_rule",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 4,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 4
+      }
+    },
+    {
+      "asin": "B0CX258VH5",
+      "title": "Keyword Distribution:22",
+      "existing_fitments": 0,
+      "fitment_type": "unknown",
+      "confidence": 25,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0D1T1FMJK",
+      "title": "BOOST AFM & DFM Disabler - V8/V6 Mode 100% of the Time - Made in the USA",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 2,
+      "candidates": [
+        {
+          "brand": "Chevrolet",
+          "model": "Silverado",
+          "year_start": 2022,
+          "year_end": 2024,
+          "candidate_source": "built_in_rule",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "GMC",
+          "model": "Sierra",
+          "year_start": 2022,
+          "year_end": 2024,
+          "candidate_source": "built_in_rule",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 2,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 2
+      }
+    },
+    {
+      "asin": "B0D8BSNN8N",
+      "title": "Pacific Performance Engineering PPE Automatic Transmission Fluid Thermal Bypass Valve Compatible with 2014-2018 GM Tahoe Silverado Sierra 1500 Escalade Yukon 6L",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 6,
+      "candidates": [
+        {
+          "brand": "GMC",
+          "model": "Sierra 1500",
+          "year_start": 2014,
+          "year_end": 2018,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 6664829.0,
+            "vio_total": 7975121.0,
+            "rows": 42,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 4714897.67
+              },
+              {
+                "engine": "5.3L V 8 cyl FLEX",
+                "vio": 1753410.17
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 845953.0
+              },
+              {
+                "engine": "4.3L V 6 cyl FLEX",
+                "vio": 628052.17
+              },
+              {
+                "engine": "5.3L V 8 cyl MILD HYBRID EV-GAS (MHEV)",
+                "vio": 32808.0
+              }
+            ]
+          },
+          "parc_vio_usa": 6664829.0,
+          "parc_vio_total": 7975121.0,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 4714897.67
+            },
+            {
+              "engine": "5.3L V 8 cyl FLEX",
+              "vio": 1753410.17
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 845953.0
+            },
+            {
+              "engine": "4.3L V 6 cyl FLEX",
+              "vio": 628052.17
+            },
+            {
+              "engine": "5.3L V 8 cyl MILD HYBRID EV-GAS (MHEV)",
+              "vio": 32808.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Tahoe",
+          "year_start": 2014,
+          "year_end": 2018,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 3649464.0,
+            "vio_total": 3742024.0,
+            "rows": 26,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl FLEX",
+                "vio": 2525725.0
+              },
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 1163844.0
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 30165.5
+              },
+              {
+                "engine": "6.2L V 8 cyl FLEX",
+                "vio": 22289.5
+              }
+            ]
+          },
+          "parc_vio_usa": 3649464.0,
+          "parc_vio_total": 3742024.0,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl FLEX",
+              "vio": 2525725.0
+            },
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 1163844.0
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 30165.5
+            },
+            {
+              "engine": "6.2L V 8 cyl FLEX",
+              "vio": 22289.5
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "GMC",
+          "model": "Yukon",
+          "year_start": 2014,
+          "year_end": 2018,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 1780416.0,
+            "vio_total": 1862295.0,
+            "rows": 37,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl FLEX",
+                "vio": 609218.5
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 480552.0
+              },
+              {
+                "engine": "6.2L V 8 cyl FLEX",
+                "vio": 419515.0
+              },
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 353009.5
+              }
+            ]
+          },
+          "parc_vio_usa": 1780416.0,
+          "parc_vio_total": 1862295.0,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl FLEX",
+              "vio": 609218.5
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 480552.0
+            },
+            {
+              "engine": "6.2L V 8 cyl FLEX",
+              "vio": 419515.0
+            },
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 353009.5
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Cadillac",
+          "model": "Escalade",
+          "year_start": 2014,
+          "year_end": 2018,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 823690.0,
+            "vio_total": 869173.0,
+            "rows": 23,
+            "engines": [
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 661895.0
+              },
+              {
+                "engine": "6.2L V 8 cyl FLEX",
+                "vio": 207278.0
+              }
+            ]
+          },
+          "parc_vio_usa": 823690.0,
+          "parc_vio_total": 869173.0,
+          "parc_top_engines": [
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 661895.0
+            },
+            {
+              "engine": "6.2L V 8 cyl FLEX",
+              "vio": 207278.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "GMC",
+          "model": "Sierra",
+          "year_start": 2014,
+          "year_end": 2018,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 0,
+            "vio_total": 1356.0,
+            "rows": 2,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl FLEX",
+                "vio": 1356.0
+              }
+            ]
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 1356.0,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl FLEX",
+              "vio": 1356.0
+            }
+          ],
+          "status": "matched_reference"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 6,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 6
+      }
+    },
+    {
+      "asin": "B0DFWJLC8K",
+      "title": "KAX Cold Air Intake Kit Compatible with 2011-2016 Dodge Charger 3.6L, 2012-2016 Dodge Challenger 3.6L, Blue, Cold Air Intake With Heat Shield",
+      "existing_fitments": 0,
+      "fitment_type": "brand_or_product_term",
+      "confidence": 78,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0DHVYW863",
+      "title": "Range Technology RA007 DFM Module Compatible with GM Refresh V8 Trucks and SUV",
+      "existing_fitments": 0,
+      "fitment_type": "engine_platform",
+      "confidence": 68,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0F1TKK5BB",
+      "title": "PTNHZ Universal Black Neck 1.5\" 38mm Car High Flow Cold Air Intake Air Filter Power Intake Air Inlet System Air Cleaner",
+      "existing_fitments": 0,
+      "fitment_type": "universal",
+      "confidence": 62,
+      "candidate_count": 0,
+      "candidates": [],
+      "auto": {
+        "created": 0,
+        "matched": 0,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 1
+      }
+    },
+    {
+      "asin": "B0FJH1T9X5",
+      "title": "Boost DFM Disabler - Fits 2022.5-2026 Silverado/Sierra & 2021-2024 GM SUV - Made in the USA",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 5,
+      "candidates": [
+        {
+          "brand": "Chevrolet",
+          "model": "Tahoe",
+          "year_start": 2021,
+          "year_end": 2024,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 896970.0,
+            "vio_total": 932803.02,
+            "rows": 21,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 787708.52
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 113531.5
+              },
+              {
+                "engine": "3.0L L 6 cyl DIESEL",
+                "vio": 31563.0
+              }
+            ]
+          },
+          "parc_vio_usa": 896970.0,
+          "parc_vio_total": 932803.02,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 787708.52
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 113531.5
+            },
+            {
+              "engine": "3.0L L 6 cyl DIESEL",
+              "vio": 31563.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Yukon",
+          "year_start": 2021,
+          "year_end": 2024,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Suburban",
+          "year_start": 2021,
+          "year_end": 2024,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 392199.0,
+            "vio_total": 428701.0,
+            "rows": 24,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 343521.5
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 63344.5
+              },
+              {
+                "engine": "3.0L L 6 cyl DIESEL",
+                "vio": 21835.0
+              }
+            ]
+          },
+          "parc_vio_usa": 392199.0,
+          "parc_vio_total": 428701.0,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 343521.5
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 63344.5
+            },
+            {
+              "engine": "3.0L L 6 cyl DIESEL",
+              "vio": 21835.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "GMC",
+          "model": "Sierra",
+          "year_start": 2021,
+          "year_end": 2024,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 0,
+            "vio_total": 4146.0,
+            "rows": 1,
+            "engines": [
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 4146.0
+              }
+            ]
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 4146.0,
+          "parc_top_engines": [
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 4146.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Silverado",
+          "year_start": 2021,
+          "year_end": 2024,
+          "candidate_source": "built_in_rule",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 5,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 5
+      }
+    },
+    {
+      "asin": "B0GXZDVKRD",
+      "title": "TOPDON AFM/DFM Disabler for V6 V8 GM, OBD2 AFM Disabler Device | for Chevy Silverado GMC Sierra Yukon Cadillac Escalade, Prevents Cylinder Deactivation, Active ",
+      "existing_fitments": 0,
+      "fitment_type": "vehicle_specific",
+      "confidence": 85,
+      "candidate_count": 8,
+      "candidates": [
+        {
+          "brand": "Chevrolet",
+          "model": "Tahoe",
+          "year_start": 2007,
+          "year_end": 2025,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 10587395.0,
+            "vio_total": 10869349.01,
+            "rows": 114,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl FLEX",
+                "vio": 7194633.49
+              },
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 3104012.27
+              },
+              {
+                "engine": "4.8L V 8 cyl GAS",
+                "vio": 234952.75
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 205726.0
+              },
+              {
+                "engine": "6.0L V 8 cyl FULL HYBRID EV-GAS (FHEV)",
+                "vio": 55590.0
+              }
+            ]
+          },
+          "parc_vio_usa": 10587395.0,
+          "parc_vio_total": 10869349.01,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl FLEX",
+              "vio": 7194633.49
+            },
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 3104012.27
+            },
+            {
+              "engine": "4.8L V 8 cyl GAS",
+              "vio": 234952.75
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 205726.0
+            },
+            {
+              "engine": "6.0L V 8 cyl FULL HYBRID EV-GAS (FHEV)",
+              "vio": 55590.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Camaro",
+          "year_start": 2007,
+          "year_end": 2025,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 5711655.0,
+            "vio_total": 5964676.0,
+            "rows": 103,
+            "engines": [
+              {
+                "engine": "3.6L V 6 cyl GAS",
+                "vio": 3372618.5
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 2179197.0
+              },
+              {
+                "engine": "2.0L L 4 cyl GAS",
+                "vio": 401654.5
+              },
+              {
+                "engine": "7.0L V 8 cyl GAS",
+                "vio": 11206.0
+              }
+            ]
+          },
+          "parc_vio_usa": 5711655.0,
+          "parc_vio_total": 5964676.0,
+          "parc_top_engines": [
+            {
+              "engine": "3.6L V 6 cyl GAS",
+              "vio": 3372618.5
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 2179197.0
+            },
+            {
+              "engine": "2.0L L 4 cyl GAS",
+              "vio": 401654.5
+            },
+            {
+              "engine": "7.0L V 8 cyl GAS",
+              "vio": 11206.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Yukon",
+          "year_start": 2007,
+          "year_end": 2025,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Suburban",
+          "year_start": 2007,
+          "year_end": 2025,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": true,
+            "match_level": "exact_model",
+            "vio_usa": 2851750.0,
+            "vio_total": 2994318.0,
+            "rows": 68,
+            "engines": [
+              {
+                "engine": "5.3L V 8 cyl GAS",
+                "vio": 1567090.5
+              },
+              {
+                "engine": "5.3L V 8 cyl FLEX",
+                "vio": 1290074.0
+              },
+              {
+                "engine": "6.2L V 8 cyl GAS",
+                "vio": 107512.5
+              },
+              {
+                "engine": "3.0L L 6 cyl DIESEL",
+                "vio": 21835.0
+              },
+              {
+                "engine": "6.0L V 8 cyl FLEX",
+                "vio": 4054.0
+              }
+            ]
+          },
+          "parc_vio_usa": 2851750.0,
+          "parc_vio_total": 2994318.0,
+          "parc_top_engines": [
+            {
+              "engine": "5.3L V 8 cyl GAS",
+              "vio": 1567090.5
+            },
+            {
+              "engine": "5.3L V 8 cyl FLEX",
+              "vio": 1290074.0
+            },
+            {
+              "engine": "6.2L V 8 cyl GAS",
+              "vio": 107512.5
+            },
+            {
+              "engine": "3.0L L 6 cyl DIESEL",
+              "vio": 21835.0
+            },
+            {
+              "engine": "6.0L V 8 cyl FLEX",
+              "vio": 4054.0
+            }
+          ],
+          "status": "matched_reference"
+        },
+        {
+          "brand": "Chevrolet",
+          "model": "Escalade",
+          "year_start": 2007,
+          "year_end": 2025,
+          "candidate_source": "vehicle_parc_reference",
+          "parc_match": {
+            "matched": false,
+            "vio_usa": 0,
+            "vio_total": 0,
+            "rows": 0,
+            "engines": [],
+            "match_level": "none"
+          },
+          "parc_vio_usa": 0,
+          "parc_vio_total": 0,
+          "parc_top_engines": [],
+          "status": "unmatched_external_fitment"
+        }
+      ],
+      "auto": {
+        "created": 0,
+        "matched": 8,
+        "reason": "fitment_evidence_only",
+        "status": "suggested"
+      },
+      "evidence": {
+        "written": 8
+      }
+    }
+  ]
+}
