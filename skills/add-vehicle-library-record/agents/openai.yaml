@@ -1,0 +1,4 @@
+interface:
+  display_name: "直接新增车型库"
+  short_description: "Verify and safely add AutoMarket vehicle records"
+  default_prompt: "Use $add-vehicle-library-record to verify and directly add a vehicle record to the AutoMarket company database."

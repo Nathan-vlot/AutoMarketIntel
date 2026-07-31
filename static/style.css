@@ -392,6 +392,102 @@ button.secondary:hover {
 .noteBox p {
   margin-top: 6px;
 }
+.marketEvaluationCard {
+  margin-bottom: 18px;
+  border: 1px solid #f3d38a;
+  border-radius: 10px;
+  padding: 16px;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
+  box-shadow: 0 6px 18px rgba(146, 98, 12, 0.06);
+}
+.marketEvaluationHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+.marketEvaluationHeader h3 {
+  margin: 0 0 5px;
+  color: #78350f;
+}
+.marketEvaluationHeader p {
+  color: #785b2d;
+}
+.marketStarControl {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-items: end;
+  gap: 2px 10px;
+  flex: 0 0 auto;
+}
+.marketStarLabel {
+  color: #785b2d;
+  font-size: 12px;
+  font-weight: 700;
+}
+.marketStarButtons {
+  display: flex;
+  gap: 2px;
+  grid-column: 1 / -1;
+}
+button.marketStarButton {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 25px;
+  line-height: 1;
+  transition: transform .12s ease, color .12s ease, background .12s ease;
+}
+button.marketStarButton:hover,
+button.marketStarButton:focus-visible {
+  border-color: #fcd34d;
+  background: #fef3c7;
+  color: #f59e0b;
+  transform: translateY(-1px);
+  outline: none;
+}
+button.marketStarButton.selected {
+  color: #f59e0b;
+}
+#marketStarValue {
+  color: #92400e;
+  font-size: 13px;
+}
+#categoryMarketEvaluationForm textarea {
+  display: block;
+  min-height: 190px;
+  resize: vertical;
+  border-color: #e8c977;
+  line-height: 1.6;
+}
+#categoryMarketEvaluationForm textarea:focus {
+  border-color: #f59e0b;
+  outline: 3px solid rgba(245, 158, 11, .14);
+}
+.marketEvaluationFooter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.marketEvaluationFooter #categoryMarketEvaluationResult {
+  margin-left: auto;
+  color: #0f766e;
+  font-weight: 700;
+}
+.marketRatingCompact {
+  color: #f59e0b;
+  font-size: 17px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
 .vehicleJumpBar {
   display: grid;
   grid-template-columns: minmax(180px, 240px) minmax(320px, 1fr);
@@ -625,6 +721,9 @@ button.secondary:hover {
   margin-left: 8px;
   color: #64748b;
   font-size: 12px;
+}
+.platformDetailBody {
+  padding: 14px;
 }
 .compactPlatformHeader {
   margin-bottom: 10px;
@@ -1169,6 +1268,12 @@ button.danger:hover {
   color: #64748b;
   font-size: 12px;
 }
+.compactScope {
+  margin-left: auto;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
 .miniPieBody {
   display: grid;
   grid-template-columns: 128px minmax(0, 1fr);
@@ -1328,25 +1433,106 @@ button.danger:hover {
 }
 .asinWithThumb {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: 64px minmax(92px, 1fr);
+  gap: 5px 8px;
   align-items: center;
   justify-items: start;
-  width: 148px;
-  min-width: 148px;
+  width: 184px;
+  min-width: 184px;
 }
 .asinWithThumb .imageThumb {
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   width: 64px;
   height: 64px;
   max-width: 64px;
   max-height: 64px;
 }
-.asinWithThumb span {
+.asinWithThumb span,
+.asinWithThumb .asinAmazonLink {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
   font-weight: 800;
   color: #0f172a;
+}
+.asinWithThumb .asinAmazonLink {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.asinWithThumb .asinAmazonLink:hover {
+  color: #1d4ed8;
+}
+.miniRefreshBtn {
+  min-height: 24px;
+  padding: 2px 7px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.miniRefreshBtn:hover {
+  border-color: #60a5fa;
+  background: #dbeafe;
+}
+.miniRefreshBtn:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.asinSubtags {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 112px;
+}
+.asinWithThumb .asinFitmentTag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 108px;
+  overflow: hidden;
+  padding: 1px 5px;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asinWithThumb .asinFitmentTag.platform {
+  border-color: #ddd6fe;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+.asinWithThumb .asinFitmentTag.more {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+}
+.vehicleHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.latentAsinLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+.latentAsinLinks .asinAmazonLink {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2563eb;
 }
 .sampleBadge {
   display: inline-block;
@@ -1972,6 +2158,50 @@ td {
   border: 1px dashed #cbd5e1;
   border-radius: 8px;
 }
+.categorySegmentGroups {
+  display: grid;
+  gap: 16px;
+}
+.categorySegmentGroup {
+  border: 1px solid #dbe5f1;
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff;
+}
+.categorySegmentGroup-specific {
+  border-left: 4px solid #2563eb;
+}
+.categorySegmentGroup-universal {
+  border-left: 4px solid #10b981;
+}
+.categorySegmentGroupHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.categorySegmentGroupHeader h4,
+.categorySegmentGroupHeader p {
+  margin: 0;
+}
+.categorySegmentGroupCount {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.categorySegmentGroup-universal .categorySegmentGroupCount {
+  background: #e8fff5;
+  color: #047857;
+}
+.compactEmpty {
+  padding: 12px;
+  margin: 0;
+}
 @media (max-width: 900px) {
   .sidebar { position: static; width: auto; display: flex; gap: 8px; overflow-x: auto; }
   .brand { min-width: 90px; margin: 8px; }
@@ -1982,4 +2212,5 @@ td {
   .missingHeader, .missingItem > div { display: grid; }
   .scoreStandardHeader { display: grid; }
   .textPasteForm textarea { grid-column: 1; }
+  .categorySegmentGroupHeader { display: grid; }
 }

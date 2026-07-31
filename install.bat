@@ -25,9 +25,9 @@ if not defined PYTHON_CMD (
 for /f "delims=" %%V in ('%PYTHON_CMD% -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')"') do set "PYTHON_VERSION=%%V"
 echo Using Python %PYTHON_VERSION% via: %PYTHON_CMD%
 
-if not exist ".venv\Scripts\python.exe" (
+if not exist ".venv-win\Scripts\python.exe" (
   echo [1/4] Creating virtual environment...
-  %PYTHON_CMD% -m venv .venv
+  %PYTHON_CMD% -m venv .venv-win
   if errorlevel 1 (
     echo ERROR: Could not create venv. Install Python 3.12+ from python.org
     pause
@@ -35,16 +35,16 @@ if not exist ".venv\Scripts\python.exe" (
   )
 ) else (
   echo [1/4] Virtual environment already exists.
-  .venv\Scripts\python.exe -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul
+  .venv-win\Scripts\python.exe -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul
   if errorlevel 1 (
-    echo ERROR: Existing .venv uses Python older than 3.12.
-    echo Delete the .venv folder and run install.bat again.
+    echo ERROR: Existing .venv-win uses Python older than 3.12.
+    echo Delete the .venv-win folder and run install.bat again.
     pause
     exit /b 1
   )
 )
 
-call .venv\Scripts\activate.bat
+call .venv-win\Scripts\activate.bat
 
 echo [2/4] Upgrading pip...
 python -m pip install --upgrade pip setuptools wheel
@@ -61,7 +61,7 @@ if errorlevel 1 (
     echo.
     echo Common fix on Windows:
     echo   1. Install Python 3.12 or newer from https://www.python.org/downloads/
-    echo   2. Delete folder .venv and run this script again
+    echo   2. Delete folder .venv-win and run this script again
     echo.
     pause
     exit /b 1
