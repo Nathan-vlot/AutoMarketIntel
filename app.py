@@ -693,6 +693,11 @@ def init_db() -> None:
                 replace_part_numbers text,
                 about_items text,
                 fulfillment text,
+                seller_name text,
+                seller_location text,
+                seller_country text,
+                seller_country_code text,
+                seller_country_source text,
                 seller_count real,
                 fba_fees real,
                 gross_margin real,
@@ -738,6 +743,34 @@ def init_db() -> None:
                 raw_text text,
                 source_file text,
                 created_at text
+            );
+            create table if not exists seller_origin_cache (
+                merchant_id text primary key,
+                seller_name text,
+                business_name text,
+                business_address text,
+                country_code text,
+                country_name text,
+                source_url text,
+                status text,
+                checked_at text,
+                last_error text
+            );
+            create table if not exists asin_seller_origin (
+                asin text primary key,
+                seller_name text,
+                merchant_id text,
+                business_name text,
+                business_address text,
+                country_code text,
+                country_name text,
+                product_url text,
+                seller_url text,
+                source text,
+                status text,
+                attempts integer default 0,
+                last_checked_at text,
+                last_error text
             );
             create table if not exists core_data_entries (
                 id integer primary key autoincrement,
@@ -892,6 +925,9 @@ def init_db() -> None:
                 market_concentration real,
                 opportunity_score real,
                 opportunity_notes text,
+                market_evaluation text,
+                market_star_rating integer,
+                market_evaluated_at text,
                 status text,
                 source_file text unique,
                 updated_at text,
@@ -947,6 +983,20 @@ def init_db() -> None:
                 reason text,
                 created_at text,
                 unique(category_id, asin)
+            );
+            create table if not exists global_excluded_brand (
+                brand_key text primary key,
+                brand_name text not null,
+                reason text,
+                created_at text,
+                updated_at text
+            );
+            create table if not exists global_excluded_asin (
+                asin text primary key,
+                brand_key text,
+                reason text,
+                created_at text,
+                updated_at text
             );
             create table if not exists category_update_snapshot (
                 id integer primary key autoincrement,
@@ -1024,6 +1074,12 @@ def init_db() -> None:
                 revenue_proportion real,
                 imported_at text
             );
+            create table if not exists category_decision_cache (
+                category_id integer primary key,
+                input_hash text not null,
+                decision_json text not null,
+                updated_at text not null
+            );
             create table if not exists candidate_asin (
                 asin text primary key,
                 category_id integer,
@@ -1049,6 +1105,9 @@ def init_db() -> None:
                 engine_code text,
                 vehicle_type text,
                 image_url text,
+                wiki_title text,
+                wiki_extract text,
+                source_url text,
                 notes text,
                 created_at text,
                 updated_at text
@@ -1181,6 +1240,20 @@ def init_db() -> None:
                 created_at text,
                 updated_at text
             );
+            create table if not exists asin_variation_vehicle_links (
+                id integer primary key autoincrement,
+                source_asin text not null,
+                matched_asin text not null,
+                vehicle_id integer not null,
+                relation_type text default 'matched_variant_candidate',
+                relation_status text default 'candidate',
+                fitment_source text,
+                fitment_note text,
+                created_at text,
+                updated_at text,
+                foreign key(vehicle_id) references vehicles(id),
+                unique(source_asin, matched_asin, vehicle_id)
+            );
             create index if not exists idx_product_snapshots_asin on product_snapshots(asin);
             create index if not exists idx_sales_history_asin_period on sales_history(asin, period);
             create index if not exists idx_bsr_history_asin_observed on bsr_history(asin, observed_at);
@@ -1204,6 +1277,9 @@ def init_db() -> None:
             create index if not exists idx_vehicle_alias_alias on vehicle_alias(alias_name, alias_type);
             create index if not exists idx_fitment_evidence_asin on fitment_evidence(asin);
             create index if not exists idx_fitment_evidence_status on fitment_evidence(status);
+            create index if not exists idx_asin_variation_source on asin_variation_vehicle_links(source_asin);
+            create index if not exists idx_asin_variation_matched on asin_variation_vehicle_links(matched_asin);
+            create index if not exists idx_asin_variation_vehicle on asin_variation_vehicle_links(vehicle_id);
             create index if not exists idx_score_history_asin_date on score_history(asin, score_date);
             create index if not exists idx_source_files_imported_at on source_files(imported_at);
             create index if not exists idx_ocr_summary_imported_at on ocr_summary(imported_at);
@@ -1216,6 +1292,9 @@ def init_db() -> None:
             create index if not exists idx_category_update_snapshot on category_update_snapshot(category_id, created_at);
             create index if not exists idx_category_sales_update_log on category_sales_update_log(category_id, asin);
             create index if not exists idx_candidate_asin_updated on candidate_asin(updated_at);
+            create index if not exists idx_asin_seller_origin_merchant on asin_seller_origin(merchant_id);
+            create index if not exists idx_asin_seller_origin_country on asin_seller_origin(country_code);
+            create index if not exists idx_seller_origin_country on seller_origin_cache(country_code);
             """
         )
         alias_now = now()
@@ -1259,14 +1338,26 @@ def init_db() -> None:
         if "fitment_suggestion_json" not in edit_cols:
             conn.execute("alter table product_edits add column fitment_suggestion_json text")
         vehicle_cols = {row["name"] for row in conn.execute("pragma table_info(vehicles)").fetchall()}
-        if "image_url" not in vehicle_cols:
-            conn.execute("alter table vehicles add column image_url text")
+        vehicle_extra_cols = {
+            "image_url": "text",
+            "wiki_title": "text",
+            "wiki_extract": "text",
+            "source_url": "text",
+        }
+        for col, col_type in vehicle_extra_cols.items():
+            if col not in vehicle_cols:
+                conn.execute(f"alter table vehicles add column {col} {col_type}")
         platform_cols = {row["name"] for row in conn.execute("pragma table_info(platforms)").fetchall()}
         if "platform_description" not in platform_cols:
             conn.execute("alter table platforms add column platform_description text")
         text_cols = {row["name"] for row in conn.execute("pragma table_info(text_entries)").fetchall()}
         text_extra_cols = {
             "fulfillment": "text",
+            "seller_name": "text",
+            "seller_location": "text",
+            "seller_country": "text",
+            "seller_country_code": "text",
+            "seller_country_source": "text",
             "seller_count": "real",
             "fba_fees": "real",
             "gross_margin": "real",
@@ -1339,6 +1430,9 @@ def init_db() -> None:
             "category_code": "text",
             "category_name_en": "text",
             "category_keywords": "text",
+            "market_evaluation": "text",
+            "market_star_rating": "integer",
+            "market_evaluated_at": "text",
         }
         for col, col_type in category_extra_cols.items():
             if col not in category_cols:
@@ -1403,10 +1497,74 @@ def init_db() -> None:
             "market_category_path": "text",
             "market_keyword_source": "text",
             "market_source_file": "text",
+            "market_segment": "text",
+            "market_segment_group": "text",
+            "classification_confidence": "text",
+            "classification_reason": "text",
+            "classified_at": "text",
         }
         for col, col_type in related_extra_cols.items():
             if col not in related_cols:
                 conn.execute(f"alter table category_related_asin add column {col} {col_type}")
+        conn.execute("create index if not exists idx_category_related_segment on category_related_asin(category_id, market_segment)")
+        exclusion_now = now()
+        conn.execute(
+            """
+            insert into global_excluded_brand(brand_key,brand_name,reason,created_at,updated_at)
+            values('apremium','A-Premium','User-requested global sample exclusion',?,?)
+            on conflict(brand_key) do update set
+                brand_name=excluded.brand_name,reason=excluded.reason,updated_at=excluded.updated_at
+            """,
+            (exclusion_now, exclusion_now),
+        )
+        trigger_specs = {
+            "product_snapshots": ["brand"],
+            "text_entries": ["brand"],
+            "core_data_entries": ["brand"],
+            "product_edits": ["brand"],
+            "candidate_asin": ["brand"],
+            "category_related_asin": ["brand", "market_brand"],
+        }
+        for table_name in [
+            "product_snapshots", "sales_history", "bsr_history", "keyword_history", "manual_entries",
+            "score_history", "text_entries", "core_data_entries", "product_edits", "review_issues",
+            "suppliers", "category_related_asin", "candidate_asin", "asin_fitments",
+            "asin_platform_fitments", "fitment_evidence", "category_sales_update_log",
+        ]:
+            columns = {row["name"] for row in conn.execute(f"pragma table_info({table_name})").fetchall()}
+            if "asin" not in columns:
+                continue
+            trigger_name = f"trg_global_exclusion_{table_name}"
+            conn.execute(f"drop trigger if exists {trigger_name}_insert")
+            conn.execute(f"drop trigger if exists {trigger_name}_update")
+            brand_columns = [col for col in trigger_specs.get(table_name, []) if col in columns]
+            brand_match = " or ".join(
+                f"lower(replace(replace(replace(coalesce(new.{col},''),'-',''),' ',''),'_',''))='apremium'"
+                for col in brand_columns
+            ) or "0"
+            condition = (
+                f"({brand_match}) or exists(select 1 from global_excluded_asin e where upper(e.asin)=upper(new.asin))"
+            )
+            register = ""
+            if brand_columns:
+                register = (
+                    "insert into global_excluded_asin(asin,brand_key,reason,created_at,updated_at) "
+                    "select upper(trim(new.asin)),'apremium','A-Premium global exclusion',datetime('now'),datetime('now') "
+                    f"where ({brand_match}) and coalesce(trim(new.asin),'')<>'' "
+                    "on conflict(asin) do update set brand_key='apremium',reason='A-Premium global exclusion',updated_at=datetime('now');"
+                )
+            for event in ("insert", "update"):
+                conn.executescript(
+                    f"""
+                    create trigger {trigger_name}_{event}
+                    after {event} on {table_name}
+                    when {condition}
+                    begin
+                        {register}
+                        delete from {table_name} where rowid=new.rowid;
+                    end;
+                    """
+                )
         conn.execute(
             "delete from score_standard_versions where score_system='Amazon Opportunity Score' and version='Legacy Relative Score'"
         )
@@ -3520,10 +3678,19 @@ def high_price_revenue_share_from_rows(price_bands: list[dict[str, Any]]) -> flo
     return total
 
 
+def dynamic_trend_growth_rate(trend: list[dict[str, Any]]) -> float | None:
+    points = [number(row.get("monthly_sales")) for row in trend]
+    points = [value for value in points if value is not None and value > 0]
+    if len(points) < 2 or points[0] <= 0:
+        return None
+    return (points[-1] - points[0]) / points[0] * 100
+
+
 def entry_difficulty_score(category: dict[str, Any], brands: list[dict[str, Any]], sellers: list[dict[str, Any]], related_asins: list[dict[str, Any]]) -> dict[str, Any]:
-    brand_top3 = top_share(brands, "sales_proportion") or 0
-    seller_top3 = top_share(sellers, "sales_proportion") or 0
-    listing_top5 = sum((number(row.get("sales_proportion")) or 0) for row in related_asins[:5])
+    competition = category_competition_metrics(related_asins)
+    brand_top3 = competition.get("brand_cr3_sales_ratio") or 0
+    seller_top3 = competition.get("seller_cr3_sales_ratio") or 0
+    listing_top5 = competition.get("top5_asin_sales_ratio") or 0
     avg_price = number(category.get("avg_price")) or 0
     brand_count = number(category.get("brand_count")) or 0
     seller_count = number(category.get("seller_count")) or 0
@@ -3562,7 +3729,26 @@ def entry_difficulty_score(category: dict[str, Any], brands: list[dict[str, Any]
         level = "中"
     else:
         level = "低"
-    return {"overall": overall, "level": level, **dimensions}
+    return {
+        "overall": overall,
+        "level": level,
+        **dimensions,
+        "formula_version": COMPETITION_METRIC_VERSION,
+        "formula_inputs": {
+            "avg_price": avg_price,
+            "brand_count": brand_count,
+            "seller_count": seller_count,
+            "brand_cr3_sales": competition.get("brand_cr3_sales"),
+            "seller_cr3_sales": competition.get("seller_cr3_sales"),
+            "brand_listing_cr3": competition.get("brand_listing_cr3"),
+            "seller_listing_cr3": competition.get("seller_listing_cr3"),
+            "brand_identity_coverage": competition.get("brand_identity_coverage"),
+            "seller_identity_coverage": competition.get("seller_identity_coverage"),
+            "top5_asin_sales": competition.get("top5_asin_sales"),
+            "effective_sample_count": competition.get("effective_sample_count"),
+        },
+        "calculation_note": "统一使用有效保留样本：品牌/卖家CR3和Top5 ASIN均按月销量计算。",
+    }
 
 
 def build_decision_layer(
@@ -3574,20 +3760,34 @@ def build_decision_layer(
     sellers: list[dict[str, Any]],
     price_bands: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    monthly_sales = number(category.get("monthly_sales")) or 0
-    monthly_revenue = number(category.get("monthly_revenue")) or 0
-    growth_rate = number(category.get("growth_rate"))
-    concentration = number(category.get("market_concentration")) or 0
+    monthly_sales = number(category.get("display_monthly_sales")) or number(category.get("monthly_sales")) or 0
+    monthly_revenue = number(category.get("display_monthly_revenue")) or number(category.get("monthly_revenue")) or 0
+    trend_growth = dynamic_trend_growth_rate(trend)
+    growth_rate = trend_growth if trend_growth is not None else number(category.get("growth_rate"))
+    competition = category_competition_metrics(related_asins)
+    concentration = number(competition.get("legacy_market_concentration")) or 0
+    listing_concentration = max(
+        number(competition.get("brand_listing_cr3")) or 0,
+        number(competition.get("seller_listing_cr3")) or 0,
+    )
     main_price_band = main_price_band_from_rows(price_bands)
     high_price_share = high_price_revenue_share_from_rows(price_bands)
-    opportunity = number(category.get("opportunity_score")) or 0
+    opportunity = score_category_market(
+        monthly_sales,
+        monthly_revenue,
+        growth_rate,
+        competition.get("brand_cr3_sales_ratio"),
+        competition.get("seller_cr3_sales_ratio"),
+        high_price_share,
+    )
     difficulty = entry_difficulty_score(category, brands, sellers, related_asins)
 
     market_size = decision_band(monthly_revenue, [(800000, "大"), (250000, "中")], "小")
     growth_label = "未知"
     if growth_rate is not None:
         growth_label = "增长" if growth_rate >= 12 else "稳定" if growth_rate >= -5 else "下滑"
-    competition_label = "高" if concentration >= 70 else "中" if concentration >= 45 else "低"
+    competition_composite = max(concentration, listing_concentration)
+    competition_label = "高" if competition_composite >= 65 else "中" if competition_composite >= 40 else "低"
 
     if difficulty["overall"] >= 4 and opportunity < 85:
         next_action = "放弃"
@@ -3603,15 +3803,17 @@ def build_decision_layer(
     conclusion_parts = [
         f"市场规模：{market_size}（月销量约 {monthly_sales:,.0f}，月销售额约 ${monthly_revenue:,.0f}）",
         f"增长趋势：{growth_label}" + (f"（近12个月销量变化 {growth_rate:.1f}%）" if growth_rate is not None else ""),
-        f"竞争程度：{competition_label}（头部集中度约 {concentration:.1f}%）",
+        f"竞争程度：{competition_label}（品牌/卖家销量CR3较高值 {concentration:.1f}%；Listing CR3较高值 {listing_concentration:.1f}%）",
         f"主流价格带：{main_price_band or '未知'}",
     ]
 
     why_win: list[str] = []
     risks: list[str] = []
-    if growth_rate is not None and growth_rate >= 10:
+    if growth_rate is not None and growth_rate >= 12:
         why_win.append("需求趋势向上，适合继续寻找结构、套装或车型适配差异化。")
-    if concentration < 55:
+    elif growth_rate is not None and growth_rate >= -5:
+        why_win.append("需求总体稳定，需要依靠车型覆盖、产品定义或套装方案创造增量。")
+    if competition_composite < 55:
         why_win.append("头部集中度不算极端，仍有机会通过产品定义和内容运营切入。")
     else:
         risks.append("头部集中度偏高，需要验证是否被强品牌或强卖家压制。")
@@ -3630,14 +3832,127 @@ def build_decision_layer(
             "growth_trend": growth_label,
             "competition_degree": competition_label,
             "main_price_band": main_price_band,
+            "brand_cr3_sales": competition.get("brand_cr3_sales"),
+            "seller_cr3_sales": competition.get("seller_cr3_sales"),
+            "brand_listing_cr3": competition.get("brand_listing_cr3"),
+            "seller_listing_cr3": competition.get("seller_listing_cr3"),
+            "brand_identity_coverage": competition.get("brand_identity_coverage"),
+            "seller_identity_coverage": competition.get("seller_identity_coverage"),
             "summary": "；".join(conclusion_parts),
         },
         "next_action": next_action,
+        "dynamic": True,
+        "dynamic_opportunity_score": opportunity,
+        "decision_inputs": {
+            "monthly_sales": monthly_sales,
+            "monthly_revenue": monthly_revenue,
+            "growth_rate": growth_rate,
+            "growth_source": "trend_records" if trend_growth is not None else "category_fallback",
+            "competition_composite": competition_composite,
+            "high_price_revenue_share": high_price_share,
+            "product_library_overlap_count": len(product_matches),
+            "effective_sample_count": competition.get("effective_sample_count"),
+            "metric_version": COMPETITION_METRIC_VERSION,
+        },
         "entry_difficulty": difficulty,
         "why_we_can_win": why_win,
         "key_risks": risks,
-        "decision_note": f"{next_action}：机会分 {opportunity:.1f}，进入难度 {difficulty['overall']}/5（{difficulty['level']}）。",
+        "decision_note": f"动态判断：{next_action}；即时机会分 {opportunity:.1f}，进入难度 {difficulty['overall']}/5（{difficulty['level']}）。",
     }
+
+
+def category_decision_input_hash(
+    category: dict[str, Any],
+    trend: list[dict[str, Any]],
+    related_asins: list[dict[str, Any]],
+    product_matches: list[dict[str, Any]],
+) -> str:
+    payload = {
+        "version": "dynamic_decision_v2",
+        "category": {
+            key: category.get(key)
+            for key in ["id", "display_monthly_sales", "display_monthly_revenue", "monthly_sales", "monthly_revenue", "growth_rate", "updated_at"]
+        },
+        "trend": [
+            {key: row.get(key) for key in ["period", "monthly_sales", "monthly_revenue", "avg_price"]}
+            for row in trend
+        ],
+        "samples": [
+            {
+                key: row.get(key)
+                for key in [
+                    "asin", "relation_status", "sample_status", "sample_quality_status", "sample_quality_score",
+                    "monthly_sales", "market_monthly_sales", "latest_monthly_sales", "monthly_revenue",
+                    "market_monthly_revenue", "latest_monthly_revenue", "price", "market_price", "latest_price",
+                    "brand", "seller",
+                ]
+            }
+            for row in related_asins
+        ],
+        "product_matches": sorted(str(row.get("asin") or "").upper() for row in product_matches),
+    }
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def cached_decision_layer(
+    category: dict[str, Any],
+    trend: list[dict[str, Any]],
+    related_asins: list[dict[str, Any]],
+    product_matches: list[dict[str, Any]],
+    brands: list[dict[str, Any]],
+    sellers: list[dict[str, Any]],
+    price_bands: list[dict[str, Any]],
+    force: bool = False,
+) -> dict[str, Any]:
+    category_id = int(category.get("id") or 0)
+    input_hash = category_decision_input_hash(category, trend, related_asins, product_matches)
+    if category_id and not force:
+        cached = query("select * from category_decision_cache where category_id=?", (category_id,))
+        if cached and cached[0].get("input_hash") == input_hash:
+            try:
+                decision = json.loads(cached[0].get("decision_json") or "{}")
+                decision["cache"] = {"status": "hit", "updated_at": cached[0].get("updated_at"), "input_hash": input_hash[:12]}
+                return decision
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+    decision = build_decision_layer(category, trend, related_asins, product_matches, brands, sellers, price_bands)
+    cache_time = now()
+    if category_id:
+        with db() as conn:
+            conn.execute(
+                """
+                insert into category_decision_cache(category_id,input_hash,decision_json,updated_at)
+                values(?,?,?,?)
+                on conflict(category_id) do update set
+                    input_hash=excluded.input_hash,
+                    decision_json=excluded.decision_json,
+                    updated_at=excluded.updated_at
+                """,
+                (category_id, input_hash, json.dumps(decision, ensure_ascii=False, default=str), cache_time),
+            )
+    decision["cache"] = {"status": "refreshed", "updated_at": cache_time, "input_hash": input_hash[:12]}
+    return decision
+
+
+def refresh_category_decision_cache(category_id: int) -> dict[str, Any]:
+    rows = query("select * from category_market_library where id=?", (category_id,))
+    if not rows:
+        return {}
+    category = attach_latest_sales_update_display(dict(rows[0]))
+    related = query("select * from category_related_asin where category_id=?", (category_id,))
+    product_library = build_product_library()
+    related = enrich_related_asins_from_product_library(related, product_library, persist_missing=False)
+    related = normalize_related_asin_proportions(related)
+    related = annotate_related_asin_quality(category, related)
+    category.update(retained_sample_market_metrics(related, category))
+    category.update(category_competition_metrics(related))
+    trend = query("select * from category_trend where category_id=? order by period", (category_id,))
+    product_matches = product_category_matches(category, related, product_library)
+    brands = sample_group_concentration_rows(related, "brand")
+    sellers = sample_group_concentration_rows(related, "seller")
+    price_bands = category_price_bands_from_related(related)
+    return cached_decision_layer(category, trend, related, product_matches, brands, sellers, price_bands, force=True)
 
 
 def normalize_related_asin_proportions(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -3685,6 +4000,146 @@ def category_sample_revenue(row: dict[str, Any]) -> float:
 
 def category_sample_sales(row: dict[str, Any]) -> float:
     return number(row.get("market_monthly_sales")) or number(row.get("monthly_sales")) or number(row.get("latest_monthly_sales")) or 0
+
+
+COMPETITION_METRIC_VERSION = "retained_effective_v2"
+
+
+def effective_category_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The one sample universe used by every category competition metric."""
+    return [dict(row) for row in rows if is_effective_category_sample(row)]
+
+
+def group_share_from_samples(rows: list[dict[str, Any]], group_key: str, value_getter, n: int = 3) -> float | None:
+    total = sum(value_getter(row) for row in rows)
+    if total <= 0:
+        return None
+    grouped: dict[str, float] = {}
+    for row in rows:
+        key = str(row.get(group_key) or "").strip().lower()
+        if not key:
+            continue
+        grouped[key] = grouped.get(key, 0) + value_getter(row)
+    if not grouped:
+        return None
+    return sum(sorted(grouped.values(), reverse=True)[:n]) / total
+
+
+def listing_group_share_from_samples(rows: list[dict[str, Any]], group_key: str, n: int = 3) -> float | None:
+    if not rows:
+        return None
+    grouped: dict[str, int] = {}
+    for row in rows:
+        key = str(row.get(group_key) or "").strip().lower()
+        if not key:
+            continue
+        grouped[key] = grouped.get(key, 0) + 1
+    if not grouped:
+        return None
+    return sum(sorted(grouped.values(), reverse=True)[:n]) / len(rows)
+
+
+def group_identity_coverage(rows: list[dict[str, Any]], group_key: str) -> float | None:
+    if not rows:
+        return None
+    return sum(1 for row in rows if str(row.get(group_key) or "").strip()) / len(rows)
+
+
+def sample_group_concentration_rows(rows: list[dict[str, Any]], group_key: str) -> list[dict[str, Any]]:
+    effective = effective_category_rows(rows)
+    total_sales = sum(category_sample_sales(row) for row in effective)
+    total_revenue = sum(category_sample_revenue(row) for row in effective)
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in effective:
+        label = str(row.get(group_key) or "").strip() or "Unknown"
+        normalized_label = label.casefold()
+        item = grouped.setdefault(
+            normalized_label,
+            {
+                "label": label,
+                "products": 0,
+                "monthly_sales": 0.0,
+                "monthly_revenue": 0.0,
+            },
+        )
+        item["products"] += 1
+        item["monthly_sales"] += category_sample_sales(row)
+        item["monthly_revenue"] += category_sample_revenue(row)
+    result = []
+    ranked_groups = sorted(
+        grouped.values(),
+        key=lambda item: (item["monthly_revenue"], item["monthly_sales"], item["products"]),
+        reverse=True,
+    )
+    for ranking, values in enumerate(ranked_groups, 1):
+        label = values.pop("label")
+        revenue_share = values["monthly_revenue"] / total_revenue if total_revenue else None
+        result.append({
+            "ranking": ranking,
+            "brand" if group_key == "brand" else "seller_name": label,
+            **values,
+            "sales_proportion": values["monthly_sales"] / total_sales if total_sales else None,
+            "revenue_proportion": revenue_share,
+            "revenue_market_share": revenue_share,
+            "revenue_market_share_pct": round(revenue_share * 100, 2) if revenue_share is not None else None,
+            "category_total_monthly_revenue": total_revenue,
+            "avg_price": values["monthly_revenue"] / values["monthly_sales"] if values["monthly_sales"] else None,
+            "ranking_basis": "monthly_revenue",
+            "metric_scope": "retained_effective_samples",
+        })
+    return result
+
+
+def category_competition_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    effective = effective_category_rows(rows)
+    by_revenue = sorted(effective, key=category_sample_revenue, reverse=True)
+    total_revenue = sum(category_sample_revenue(row) for row in effective)
+    total_sales = sum(category_sample_sales(row) for row in effective)
+    enough = len(effective) >= MIN_CR4_EFFECTIVE_SAMPLE_COUNT
+
+    def asin_revenue_share(n: int) -> float | None:
+        if not enough or total_revenue <= 0:
+            return None
+        return sum(category_sample_revenue(row) for row in by_revenue[:n]) / total_revenue
+
+    asin_cr3 = asin_revenue_share(3)
+    asin_cr4 = asin_revenue_share(4)
+    brand_cr3 = group_share_from_samples(effective, "brand", category_sample_sales, 3) if enough else None
+    seller_cr3 = group_share_from_samples(effective, "seller", category_sample_sales, 3) if enough else None
+    brand_listing_cr3 = listing_group_share_from_samples(effective, "brand", 3) if enough else None
+    seller_listing_cr3 = listing_group_share_from_samples(effective, "seller", 3) if enough else None
+    brand_coverage = group_identity_coverage(effective, "brand")
+    seller_coverage = group_identity_coverage(effective, "seller")
+    top5_asin_sales = None
+    if enough and total_sales > 0:
+        top5_asin_sales = sum(sorted((category_sample_sales(row) for row in effective), reverse=True)[:5]) / total_sales
+    values = [value for value in [brand_cr3, seller_cr3] if value is not None]
+    legacy_concentration = max(values) if values else None
+    return {
+        "competition_metric_version": COMPETITION_METRIC_VERSION,
+        "competition_metric_scope": "retained_effective_samples",
+        "effective_sample_count": len(effective),
+        "effective_sample_revenue": total_revenue,
+        "effective_sample_sales": total_sales,
+        "asin_cr3_revenue": round(asin_cr3 * 100, 2) if asin_cr3 is not None else None,
+        "asin_cr3_revenue_ratio": asin_cr3,
+        "asin_cr4_revenue": round(asin_cr4 * 100, 2) if asin_cr4 is not None else None,
+        "asin_cr4_revenue_ratio": asin_cr4,
+        "brand_cr3_sales": round(brand_cr3 * 100, 2) if brand_cr3 is not None else None,
+        "brand_cr3_sales_ratio": brand_cr3,
+        "seller_cr3_sales": round(seller_cr3 * 100, 2) if seller_cr3 is not None else None,
+        "seller_cr3_sales_ratio": seller_cr3,
+        "brand_listing_cr3": round(brand_listing_cr3 * 100, 2) if brand_listing_cr3 is not None else None,
+        "brand_listing_cr3_ratio": brand_listing_cr3,
+        "seller_listing_cr3": round(seller_listing_cr3 * 100, 2) if seller_listing_cr3 is not None else None,
+        "seller_listing_cr3_ratio": seller_listing_cr3,
+        "brand_identity_coverage": round(brand_coverage * 100, 2) if brand_coverage is not None else None,
+        "seller_identity_coverage": round(seller_coverage * 100, 2) if seller_coverage is not None else None,
+        "top5_asin_sales": round(top5_asin_sales * 100, 2) if top5_asin_sales is not None else None,
+        "top5_asin_sales_ratio": top5_asin_sales,
+        "legacy_market_concentration": round(legacy_concentration * 100, 2) if legacy_concentration is not None else None,
+        "competition_metric_note": "统一口径：有效保留样本；ASIN CR3/CR4按月销售额，品牌/卖家销量CR3按月销量，Listing CR3按ASIN数量。",
+    }
 
 
 def retained_sample_market_metrics(rows: list[dict[str, Any]], category: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -3744,7 +4199,7 @@ MIN_CR4_EFFECTIVE_SAMPLE_COUNT = 10
 
 
 def sample_revenue_cr4(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    effective = [dict(row) for row in rows if is_effective_category_sample(row)]
+    effective = effective_category_rows(rows)
     effective = sorted(effective, key=category_sample_revenue, reverse=True)
     total_revenue = sum(category_sample_revenue(row) for row in effective)
     top4 = effective[:4]
@@ -3754,8 +4209,6 @@ def sample_revenue_cr4(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "sample_cr4": round(cr4 * 100, 2) if cr4 is not None else None,
         "sample_cr4_ratio": cr4,
-        "sample_cr3": round(cr4 * 100, 2) if cr4 is not None else None,
-        "sample_cr3_ratio": cr4,
         "sample_cr4_min_effective_count": MIN_CR4_EFFECTIVE_SAMPLE_COUNT,
         "sample_cr4_skipped_reason": "" if has_enough_samples else "effective_sample_count_lt_10",
         "effective_sample_count": len(effective),
@@ -3769,8 +4222,7 @@ def sample_revenue_cr4(rows: list[dict[str, Any]]) -> dict[str, Any]:
             }
             for row in top4
         ],
-        "sample_cr4_note": "系统计算：有效样本月销售额 Top4 ASIN 合计 / 有效样本总月销售额",
-        "sample_cr3_note": "系统计算：有效样本月销售额 Top4 ASIN 合计 / 有效样本总月销售额",
+        "sample_cr4_note": "统一口径：有效保留样本月销售额 Top4 ASIN 合计 / 有效样本总月销售额",
     }
 
 
@@ -3831,30 +4283,100 @@ def category_market_match_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def sample_revenue_cr3(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    return sample_revenue_cr4(rows)
+    effective = sorted(effective_category_rows(rows), key=category_sample_revenue, reverse=True)
+    total_revenue = sum(category_sample_revenue(row) for row in effective)
+    top3 = effective[:3]
+    top3_revenue = sum(category_sample_revenue(row) for row in top3)
+    has_enough_samples = len(effective) >= MIN_CR4_EFFECTIVE_SAMPLE_COUNT
+    cr3 = (top3_revenue / total_revenue) if has_enough_samples and total_revenue else None
+    return {
+        "sample_cr3": round(cr3 * 100, 2) if cr3 is not None else None,
+        "sample_cr3_ratio": cr3,
+        "sample_cr3_min_effective_count": MIN_CR4_EFFECTIVE_SAMPLE_COUNT,
+        "sample_cr3_skipped_reason": "" if has_enough_samples else "effective_sample_count_lt_10",
+        "effective_sample_count": len(effective),
+        "effective_sample_revenue": total_revenue,
+        "sample_cr3_top3_revenue": top3_revenue,
+        "sample_cr3_top3_asins": [
+            {
+                "asin": row.get("asin"),
+                "monthly_revenue": category_sample_revenue(row),
+                "revenue_share": (category_sample_revenue(row) / total_revenue) if total_revenue else None,
+            }
+            for row in top3
+        ],
+        "sample_cr3_note": "统一口径：有效保留样本月销售额 Top3 ASIN 合计 / 有效样本总月销售额",
+    }
+
+
+CATEGORY_PRICE_BUCKETS = [
+    (0, 50, "0-50"),
+    (50, 100, "50-100"),
+    (100, 150, "100-150"),
+    (150, 200, "150-200"),
+    (200, 400, "200-400"),
+    (400, 500, "400-500"),
+    (500, float("inf"), "500+"),
+]
+
+
+def category_price_bands_from_related(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Build one internally consistent price distribution from retained ASIN samples."""
+    buckets = {
+        label: {"price_band": label, "products": 0, "sales": 0.0, "monthly_revenue": 0.0}
+        for _, _, label in CATEGORY_PRICE_BUCKETS
+    }
+    effective_rows = [dict(row) for row in rows if is_effective_category_sample(row)]
+    for row in effective_rows:
+        price = number(row.get("market_price")) or number(row.get("price")) or number(row.get("latest_price"))
+        if price is None or price < 0:
+            continue
+        for low, high, label in CATEGORY_PRICE_BUCKETS:
+            if low <= price < high:
+                bucket = buckets[label]
+                bucket["products"] += 1
+                bucket["sales"] += category_sample_sales(row)
+                bucket["monthly_revenue"] += category_sample_revenue(row)
+                break
+
+    sales_total = sum(row["sales"] for row in buckets.values())
+    revenue_total = sum(row["monthly_revenue"] for row in buckets.values())
+    result = []
+    for _, _, label in CATEGORY_PRICE_BUCKETS:
+        row = buckets[label]
+        row["sales_proportion"] = row["sales"] / sales_total if sales_total else 0
+        row["revenue_proportion"] = row["monthly_revenue"] / revenue_total if revenue_total else 0
+        result.append(row)
+    return result
 
 
 def main_price_band_from_related(rows: list[dict[str, Any]]) -> str:
-    buckets = [
-        (0, 25, "0-25"),
-        (25, 50, "25-50"),
-        (50, 75, "50-75"),
-        (75, 100, "75-100"),
-        (100, 150, "100-150"),
-        (150, float("inf"), "150+"),
-    ]
-    totals = {label: 0.0 for _, _, label in buckets}
-    for row in rows:
-        price = number(row.get("price"))
-        sales = number(row.get("monthly_sales")) or 0
-        if price is None:
-            continue
-        for low, high, label in buckets:
-            if low <= price < high:
-                totals[label] += sales
-                break
-    best = max(totals.items(), key=lambda item: item[1], default=("", 0))
-    return best[0] if best[1] else ""
+    return main_price_band_from_rows(category_price_bands_from_related(rows))
+
+
+def replace_category_price_bands(conn: sqlite3.Connection, category_id: int, rows: list[dict[str, Any]], imported_at: str) -> list[dict[str, Any]]:
+    price_bands = category_price_bands_from_related(rows)
+    conn.execute("delete from category_price_band where category_id=?", (category_id,))
+    for row in price_bands:
+        conn.execute(
+            """
+            insert into category_price_band(
+                category_id,price_band,products,sales,sales_proportion,
+                monthly_revenue,revenue_proportion,imported_at
+            ) values(?,?,?,?,?,?,?,?)
+            """,
+            (
+                category_id,
+                row["price_band"],
+                row["products"],
+                row["sales"],
+                row["sales_proportion"],
+                row["monthly_revenue"],
+                row["revenue_proportion"],
+                imported_at,
+            ),
+        )
+    return price_bands
 
 
 def recalc_category_market_metrics(category_id: int) -> dict[str, Any]:
@@ -3863,20 +4385,25 @@ def recalc_category_market_metrics(category_id: int) -> dict[str, Any]:
     if not category_rows:
         raise HTTPException(status_code=404, detail="Category not found")
     category = category_rows[0]
-    monthly_sales = sum(number(row.get("monthly_sales")) or 0 for row in rows)
-    monthly_revenue = sum(number(row.get("monthly_revenue")) or 0 for row in rows)
-    product_count = len(rows)
+    rows = annotate_related_asin_quality(category, rows)
+    effective = effective_category_rows(rows)
+    monthly_sales = sum(category_sample_sales(row) for row in effective)
+    monthly_revenue = sum(category_sample_revenue(row) for row in effective)
+    product_count = len(effective)
     avg_price = (monthly_revenue / monthly_sales) if monthly_sales else None
-    brand_count = len({str(row.get("brand") or "").strip().lower() for row in rows if str(row.get("brand") or "").strip()})
-    seller_count = len({str(row.get("seller") or "").strip().lower() for row in rows if str(row.get("seller") or "").strip()})
-    brand_top3 = top_group_share(rows, "brand")
-    seller_top3 = top_group_share(rows, "seller")
-    market_concentration = round(max(brand_top3 or 0, seller_top3 or 0) * 100, 2) if rows else None
-    high_price_revenue_share = (sum((number(row.get("monthly_revenue")) or 0) for row in rows if (number(row.get("price")) or 0) >= 80) / monthly_revenue) if monthly_revenue else None
-    main_price_band = main_price_band_from_related(rows)
+    brand_count = len({str(row.get("brand") or "").strip().lower() for row in effective if str(row.get("brand") or "").strip()})
+    seller_count = len({str(row.get("seller") or "").strip().lower() for row in effective if str(row.get("seller") or "").strip()})
+    competition = category_competition_metrics(rows)
+    brand_top3 = competition.get("brand_cr3_sales_ratio")
+    seller_top3 = competition.get("seller_cr3_sales_ratio")
+    market_concentration = competition.get("legacy_market_concentration")
+    high_price_revenue_share = (sum(category_sample_revenue(row) for row in effective if (number(row.get("market_price")) or number(row.get("price")) or number(row.get("latest_price")) or 0) >= 80) / monthly_revenue) if monthly_revenue else None
+    main_price_band = main_price_band_from_related(effective)
     growth_rate = number(category.get("growth_rate"))
     opportunity_score = score_category_market(monthly_sales, monthly_revenue, growth_rate, brand_top3, seller_top3, high_price_revenue_share)
     opportunity_notes = category_opportunity_note(growth_rate, brand_top3, seller_top3, main_price_band, high_price_revenue_share)
+    opportunity_notes = f"{opportunity_notes} 口径：有效保留样本；品牌/卖家CR3按月销量，ASIN CR3/CR4按月销售额。".strip()
+    updated_at = now()
     with db() as conn:
         conn.execute(
             """
@@ -3895,10 +4422,12 @@ def recalc_category_market_metrics(category_id: int) -> dict[str, Any]:
                 market_concentration,
                 opportunity_score,
                 opportunity_notes,
-                now(),
+                updated_at,
                 category_id,
             ),
         )
+        replace_category_price_bands(conn, category_id, rows, updated_at)
+    decision_cache = refresh_category_decision_cache(category_id)
     return {
         "monthly_sales": monthly_sales,
         "monthly_revenue": monthly_revenue,
@@ -3909,6 +4438,8 @@ def recalc_category_market_metrics(category_id: int) -> dict[str, Any]:
         "market_concentration": market_concentration,
         "opportunity_score": opportunity_score,
         "opportunity_notes": opportunity_notes,
+        "decision_cache_updated_at": (decision_cache.get("cache") or {}).get("updated_at"),
+        **competition,
     }
 
 
@@ -3925,6 +4456,21 @@ def product_category_matches(
         if asin in related_set:
             related = related_map.get(asin) or {}
             row = dict(product)
+            # A managed product can legitimately exist with only commercial
+            # metrics populated.  Use the category report as a display fallback
+            # for missing descriptive fields without overwriting product-library
+            # edits or its sales/revenue values.
+            fallback_fields = {
+                "amazon_title": "product_title",
+                "brand": "brand",
+                "image_url": "image_url",
+                "category_path": "category_path",
+                "bullet_points": "bullet_points",
+                "product_overview": "product_overview",
+            }
+            for target, source in fallback_fields.items():
+                if row.get(target) in [None, ""] and related.get(source) not in [None, ""]:
+                    row[target] = related.get(source)
             row["category_match_type"] = "\u62a5\u544aASIN"
             row["category_match_keyword"] = ""
             row["ranking"] = related.get("ranking")
@@ -3960,6 +4506,17 @@ def enrich_related_asins_from_product_library(
         if image_url and not str(item.get("image_url") or "").strip():
             item["image_url"] = image_url
             changed = True
+        # These are display-only relationship summaries. Keep every underlying
+        # fitment in its own table; the category view only borrows the compact
+        # labels from the product-library row.
+        for field in [
+            "vehicle_fitment_tags",
+            "vehicle_fitment_count",
+            "platform_fitment_tags",
+            "platform_fitment_count",
+        ]:
+            if product.get(field) not in [None, "", []]:
+                item[field] = product.get(field)
         if persist_missing and changed and item.get("id"):
             pending_updates.append((title, brand, image_url, int(item["id"])))
         enriched.append(item)
@@ -3979,21 +4536,21 @@ def enrich_related_asins_from_product_library(
     return enriched
 
 
-def category_matches_for_product(product: dict[str, Any], categories: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+def category_matches_for_product(
+    product: dict[str, Any],
+    categories: list[dict[str, Any]] | None = None,
+    related_rows: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     asin = str(product.get("asin") or "").upper().strip()
     if not asin:
         return []
     if categories is None:
         categories = query("select * from category_market_library order by updated_at desc")
-    related_rows = query(
-        """
-        select r.*, c.category_name, c.category_name_en, c.opportunity_score as category_opportunity_score, c.status as category_status
-        from category_related_asin r
-        join category_market_library c on c.id=r.category_id
-        where upper(r.asin)=?
-        """,
-        (asin,),
-    )
+    if related_rows is None:
+        related_rows = query(
+            "select * from category_related_asin where upper(asin)=?",
+            (asin,),
+        )
     related_by_category = {row["category_id"]: row for row in related_rows}
     matches = []
     seen: set[int] = set()
@@ -4566,6 +5123,119 @@ def first_metric_number(text: str, label: str) -> float | None:
     return number(value) if value else None
 
 
+SELLER_COUNTRY_ALIASES = {
+    "china": ("China", "CN"),
+    "cn": ("China", "CN"),
+    "prc": ("China", "CN"),
+    "中国": ("China", "CN"),
+    "中国大陆": ("China", "CN"),
+    "united states": ("United States", "US"),
+    "united states of america": ("United States", "US"),
+    "usa": ("United States", "US"),
+    "us": ("United States", "US"),
+    "美国": ("United States", "US"),
+    "hong kong": ("Hong Kong", "HK"),
+    "hk": ("Hong Kong", "HK"),
+    "香港": ("Hong Kong", "HK"),
+    "taiwan": ("Taiwan", "TW"),
+    "tw": ("Taiwan", "TW"),
+    "台湾": ("Taiwan", "TW"),
+    "canada": ("Canada", "CA"),
+    "ca": ("Canada", "CA"),
+    "加拿大": ("Canada", "CA"),
+    "mexico": ("Mexico", "MX"),
+    "mx": ("Mexico", "MX"),
+    "墨西哥": ("Mexico", "MX"),
+}
+SELLER_COUNTRY_FLAGS = {
+    "🇨🇳": ("China", "CN"),
+    "🇺🇸": ("United States", "US"),
+    "🇭🇰": ("Hong Kong", "HK"),
+    "🇹🇼": ("Taiwan", "TW"),
+    "🇨🇦": ("Canada", "CA"),
+    "🇲🇽": ("Mexico", "MX"),
+}
+
+
+def normalize_seller_country(value: Any) -> tuple[str, str]:
+    cleaned = re.sub(r"[\s*_.-]+", " ", str(value or "")).strip(" [](){}:;|/").lower()
+    return SELLER_COUNTRY_ALIASES.get(cleaned, ("", ""))
+
+
+def seller_country_from_location(value: Any) -> tuple[str, str]:
+    location = str(value or "").strip()
+    for flag, normalized in SELLER_COUNTRY_FLAGS.items():
+        if flag in location:
+            return normalized
+    direct = normalize_seller_country(location)
+    if direct[0]:
+        return direct
+    tokens = [x for x in re.split(r"[\s,，;；|/]+", location) if x]
+    for token in reversed(tokens[-3:]):
+        normalized = normalize_seller_country(token)
+        if normalized[0]:
+            return normalized
+    return "", ""
+
+
+def parse_seller_identity(text: str) -> dict[str, str]:
+    seller_raw = first_value_after_label(text, "Seller")
+    seller_name = re.split(r"\[?\*{0,2}Sellers?\s*:", seller_raw, maxsplit=1, flags=re.I)[0]
+    seller_name = re.sub(r"[*_]+", "", seller_name).strip(" [](){}:;|/")
+    for flag in SELLER_COUNTRY_FLAGS:
+        seller_name = seller_name.replace(flag, "").strip()
+    location_match = re.search(
+        r"(?:Seller\s*Location|Merchant\s*Location|Location|卖家(?:地址|所在地)|所在地)\s*[:：]\s*([^\n;]+)",
+        text,
+        re.I,
+    )
+    seller_location = re.sub(r"[*_]+", "", location_match.group(1)).strip() if location_match else ""
+    country = code = source = ""
+
+    for flag, normalized in SELLER_COUNTRY_FLAGS.items():
+        if flag in text:
+            country, code = normalized
+            source = "copied_flag"
+            break
+
+    if not country:
+        explicit = re.search(
+            r"(?:Seller\s*Country|Merchant\s*Country|Country|卖家(?:国家|地区))\s*[:：]\s*([^\n;]+)",
+            text,
+            re.I,
+        )
+        if explicit:
+            country, code = normalize_seller_country(explicit.group(1))
+            source = "explicit_label" if country else ""
+
+    if not country and seller_location:
+        country, code = seller_country_from_location(seller_location)
+        source = "location_country_code" if country else ""
+
+    if not country:
+        lines = [re.sub(r"[*_]+", "", line).strip() for line in text.splitlines() if line.strip()]
+        if lines:
+            country, code = normalize_seller_country(lines[-1])
+            source = "manual_trailing_line" if country else ""
+
+    if not country and seller_name:
+        alias_pattern = "|".join(sorted((re.escape(x) for x in SELLER_COUNTRY_ALIASES), key=len, reverse=True))
+        suffix = re.search(rf"\s*(?:\||/|\[|\()\s*({alias_pattern})\s*[\])]?\s*$", seller_name, re.I)
+        if suffix:
+            country, code = normalize_seller_country(suffix.group(1))
+            if country:
+                source = "seller_delimited_suffix"
+                seller_name = seller_name[:suffix.start()].strip(" [](){}:;|/")
+
+    return {
+        "seller_name": seller_name,
+        "seller_location": seller_location,
+        "seller_country": country,
+        "seller_country_code": code,
+        "seller_country_source": source,
+    }
+
+
 def parse_product_text(raw_text: str, asin_hint: str = "") -> dict[str, Any]:
     text = (raw_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     asin_match = ASIN_RE.search((asin_hint + "\n" + text).upper())
@@ -4579,6 +5249,7 @@ def parse_product_text(raw_text: str, asin_hint: str = "") -> dict[str, Any]:
     item_weight = field("Item Weight") or field("Weight")
     connector_type = field("Connector Type") or field("Connector")
     fulfillment = field("Fulfillment")
+    seller_identity = parse_seller_identity(text)
     seller_count = first_metric_number(text, "Sellers") or first_number(r"Sellers?\s*:\s*([0-9]+)", text)
     if fulfillment:
         seller_inline = re.search(r"([A-Z]{3,4})\s*Sellers?\s*:\s*([0-9]+)", fulfillment, re.I)
@@ -4743,6 +5414,7 @@ def parse_product_text(raw_text: str, asin_hint: str = "") -> dict[str, Any]:
         "replace_part_numbers": replace_part_numbers,
         "about_items": about,
         "fulfillment": fulfillment,
+        **seller_identity,
         "seller_count": seller_count,
         "fba_fees": fba_fees,
         "gross_margin": gross_margin,
@@ -5475,7 +6147,8 @@ def save_text_entry(raw_text: str, asin_hint: str = "") -> dict[str, Any]:
         conn.execute("delete from text_entries where upper(asin)=?", (asin,))
         text_fields = [
             "asin", "title", "brand", "material", "item_weight", "connector_type", "fitment_years", "fitment_models",
-            "replace_part_numbers", "about_items", "fulfillment", "seller_count", "fba_fees", "gross_margin",
+            "replace_part_numbers", "about_items", "fulfillment", "seller_name", "seller_location", "seller_country",
+            "seller_country_code", "seller_country_source", "seller_count", "fba_fees", "gross_margin",
             "variation_count", "variation_sold_30d", "delivery_days", "prime_delivery_days", "size", "color",
             "product_weight", "product_dimensions", "package_weight", "package_dimensions", "launch_date", "days_live",
             "total_keywords", "organic_keywords", "ppc_keywords", "keyword_distribution", "price", "monthly_sales",
@@ -5861,6 +6534,87 @@ def run_ocr(path: Path) -> dict[str, Any]:
 def query(sql: str, args: tuple = ()) -> list[dict[str, Any]]:
     with db() as conn:
         return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+
+SELLER_COUNTRY_NAMES = {
+    "CN": "China",
+    "HK": "Hong Kong",
+    "TW": "Taiwan",
+    "US": "United States",
+    "CA": "Canada",
+    "MX": "Mexico",
+    "GB": "United Kingdom",
+    "DE": "Germany",
+    "JP": "Japan",
+    "KR": "South Korea",
+}
+
+
+def seller_origin_stats_for_asins(asins: list[Any] | set[Any]) -> dict[str, Any]:
+    normalized = sorted({str(value or "").upper().strip() for value in asins if str(value or "").strip()})
+    total = len(normalized)
+    if not normalized:
+        return {
+            "total_asins": 0, "identified_asins": 0, "unknown_asins": 0,
+            "coverage_pct": 0.0, "china_mainland_asins": 0,
+            "china_mainland_share_identified_pct": None, "greater_china_asins": 0,
+            "greater_china_share_identified_pct": None, "country_breakdown": [],
+        }
+    placeholders = ",".join("?" for _ in normalized)
+    rows = query(
+        f"""
+        select upper(asin) asin, upper(trim(coalesce(country_code,''))) country_code,
+               coalesce(country_name,'') country_name, coalesce(status,'') status
+        from asin_seller_origin
+        where upper(asin) in ({placeholders})
+        """,
+        tuple(normalized),
+    )
+    by_asin = {row["asin"]: row for row in rows}
+    counts: dict[str, int] = {}
+    for asin in normalized:
+        code = str((by_asin.get(asin) or {}).get("country_code") or "").upper()
+        if code:
+            counts[code] = counts.get(code, 0) + 1
+    identified = sum(counts.values())
+    mainland = counts.get("CN", 0)
+    greater_china = mainland + counts.get("HK", 0)
+    breakdown = [
+        {
+            "country_code": code,
+            "country_name": SELLER_COUNTRY_NAMES.get(code, code),
+            "asin_count": count,
+            "share_identified_pct": round(count / identified * 100, 2) if identified else None,
+        }
+        for code, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    return {
+        "total_asins": total,
+        "identified_asins": identified,
+        "unknown_asins": total - identified,
+        "coverage_pct": round(identified / total * 100, 2) if total else 0.0,
+        "china_mainland_asins": mainland,
+        "china_mainland_share_identified_pct": round(mainland / identified * 100, 2) if identified else None,
+        "greater_china_asins": greater_china,
+        "greater_china_share_identified_pct": round(greater_china / identified * 100, 2) if identified else None,
+        "country_breakdown": breakdown,
+    }
+
+
+def normalize_brand_key(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().casefold())
+
+
+def globally_excluded_asins() -> set[str]:
+    return {
+        str(row.get("asin") or "").upper().strip()
+        for row in query("select asin from global_excluded_asin where coalesce(asin,'')<>''")
+    }
+
+
+def is_globally_excluded_product(asin: Any, brand: Any = "") -> bool:
+    asin_key = str(asin or "").upper().strip()
+    return normalize_brand_key(brand) == "apremium" or (asin_key and asin_key in globally_excluded_asins())
 
 
 def int_value(value: Any) -> int | None:
@@ -6283,10 +7037,10 @@ def vehicle_options() -> list[dict[str, Any]]:
     for row in rows:
         row["label"] = vehicle_label(row)
         reference = vehicle_family_reference(row.get("brand"), row.get("model"))
-        row["wiki_title"] = reference.get("wiki_title", "")
-        row["wiki_extract"] = reference.get("wiki_extract", "")
+        row["wiki_title"] = row.get("wiki_title") or reference.get("wiki_title", "")
+        row["wiki_extract"] = row.get("wiki_extract") or reference.get("wiki_extract", "")
         row["zh_summary"] = reference.get("zh_summary", "")
-        row["source_url"] = reference.get("source_url", "")
+        row["source_url"] = row.get("source_url") or reference.get("source_url", "")
         row["platform_family"] = reference.get("platform_title", "")
         if not row.get("image_url") and reference.get("image_url"):
             row["image_url"] = reference.get("image_url")
@@ -6310,7 +7064,10 @@ def asin_fitment_rows(asin: str = "") -> list[dict[str, Any]]:
                coalesce(v.year_start, af.year_start) as vehicle_year_start,
                coalesce(v.year_end, af.year_end) as vehicle_year_end,
                coalesce(v.engine_code, af.engine_code) as vehicle_engine_code,
-               v.image_url as vehicle_image_url
+               v.image_url as vehicle_image_url,
+               v.wiki_title as vehicle_wiki_title,
+               v.wiki_extract as vehicle_wiki_extract,
+               v.source_url as vehicle_source_url
         from asin_fitments af
         left join vehicles v on v.id = af.vehicle_id
         {where}
@@ -6334,16 +7091,150 @@ def asin_fitment_rows(asin: str = "") -> list[dict[str, Any]]:
     return rows
 
 
-def vehicle_library_from_fitments() -> list[dict[str, Any]]:
-    library = {str(row.get("asin") or "").upper(): row for row in build_product_library()}
+def asin_variation_vehicle_rows(asin: str) -> list[dict[str, Any]]:
+    asin = str(asin or "").upper().strip()
+    if not asin:
+        return []
+    rows = query(
+        """
+        select l.*,
+               v.brand as vehicle_brand,
+               v.model as vehicle_model,
+               v.generation as vehicle_generation,
+               v.year_start as vehicle_year_start,
+               v.year_end as vehicle_year_end,
+               v.image_url as vehicle_image_url,
+               exists(
+                   select 1 from asin_fitments af
+                   where upper(af.asin)=upper(l.matched_asin)
+                     and af.vehicle_id=l.vehicle_id
+               ) as direct_fitment_exists
+        from asin_variation_vehicle_links l
+        join vehicles v on v.id=l.vehicle_id
+        where (upper(l.source_asin)=? or upper(l.matched_asin)=?)
+          and upper(l.source_asin)<>upper(l.matched_asin)
+        order by l.source_asin, v.brand, v.model, v.year_start, l.matched_asin
+        """,
+        (asin, asin),
+    )
+    catalog = vehicle_linkable_asin_catalog()
+    for row in rows:
+        matched_asin = str(row.get("matched_asin") or "").upper().strip()
+        product = catalog.get(matched_asin) or {}
+        row["view_role"] = "source_family" if str(row.get("source_asin") or "").upper() == asin else "matched_child"
+        row["managed_asin"] = bool(product)
+        row["activation_status"] = "active_direct" if product and row.get("direct_fitment_exists") else "latent_candidate"
+        row["sales_scope"] = "candidate_no_sales"
+        row["amazon_title"] = product.get("amazon_title") or ""
+        row["image_url"] = product.get("image_url") or ""
+        row["vehicle_label"] = vehicle_variant_label(row)
+    return rows
+
+
+def compact_vehicle_text(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+
+
+def product_vehicle_evidence_text(product: dict[str, Any]) -> str:
+    fields = [
+        "amazon_title",
+        "vehicle_fitment",
+        "fitment_models",
+        "fitment_years",
+        "custom_name",
+        "manual_notes",
+    ]
+    return " ".join(str(product.get(field) or "") for field in fields).strip()
+
+
+def fitment_model_match_terms(fitment: dict[str, Any]) -> list[str]:
+    brand = compact_vehicle_text(fitment.get("vehicle_brand") or fitment.get("brand"))
+    model = compact_vehicle_text(fitment.get("vehicle_model") or fitment.get("model"))
+    if not model:
+        return []
+    # A numeric pickup name such as Ram 1500 must never match another make's
+    # Silverado/Sierra 1500 merely because the payload number is shared.
+    terms = [f"{brand}{model}"] if model.isdigit() and brand else [model]
+    if model.endswith("hd") and len(model) > 4:
+        terms.append(model[:-2])
+    # Titles commonly omit trim/generation suffixes while retaining the actual
+    # model name (for example Silverado 1500 HD or Wrangler JL).
+    for suffix in ["denalixl", "denali", "limited", "classic"]:
+        if model.endswith(suffix) and len(model) > len(suffix) + 3:
+            terms.append(model[: -len(suffix)])
+    return sorted({term for term in terms if len(term) >= 4}, key=len, reverse=True)
+
+
+def product_year_ranges(text: str) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
+    for start, end in re.findall(r"\b((?:19|20)\d{2})\s*(?:-|–|—|to)\s*((?:19|20)\d{2})\b", text, re.I):
+        ranges.append((int(start), int(end)))
+    for year in re.findall(r"\b((?:19|20)\d{2})\s*\+", text):
+        ranges.append((int(year), 2100))
+    covered = {year for start, end in ranges for year in range(start, min(end, 2100) + 1)}
+    for year in re.findall(r"\b((?:19|20)\d{2})\b", text):
+        value = int(year)
+        if value not in covered:
+            ranges.append((value, value))
+    return ranges
+
+
+def vehicle_product_fitment_matches(fitment: dict[str, Any], product: dict[str, Any]) -> bool:
+    """Decide whether a managed ASIN is safe to expose for one vehicle row.
+
+    Company fitment rows remain canonical.  The legacy 4-ASIN summary is the
+    exception: each source/matched ASIN was copied to every vehicle in a row, so
+    those candidates need title/model/year validation before display.
+    """
+    if not product:
+        return False
+    source = str(fitment.get("fitment_source") or "").strip().lower()
+    if "4-asin" not in source:
+        return True
+
+    evidence = product_vehicle_evidence_text(product)
+    compact_evidence = compact_vehicle_text(evidence)
+    if not evidence or not any(term in compact_evidence for term in fitment_model_match_terms(fitment)):
+        return False
+
+    ranges = product_year_ranges(evidence)
+    if not ranges:
+        return True
+    start = int_value(fitment.get("vehicle_year_start") or fitment.get("year_start"))
+    end = int_value(fitment.get("vehicle_year_end") or fitment.get("year_end"))
+    if not start and not end:
+        return True
+    start = start or end
+    end = end or start
+    return any(start <= product_end and end >= product_start for product_start, product_end in ranges)
+
+
+def vehicle_fitment_family_identity(fitment: dict[str, Any]) -> tuple[str, str, str]:
+    brand = str(fitment.get("vehicle_brand") or "").strip()
+    family_model = vehicle_family_model(fitment.get("vehicle_model"))
+    if not brand or not family_model:
+        brand = brand or str(fitment.get("brand") or "").strip()
+        family_model = family_model or str(fitment.get("vehicle_model") or fitment.get("model") or "").strip()
+    key = f"{brand.lower()}::{family_model.lower()}" if brand or family_model else f"fitment::{fitment.get('id')}"
+    return brand, family_model, key
+
+
+def vehicle_library_from_fitments(product_library: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    # Only expose fitment ASINs that already exist in the managed product/market
+    # universe.  Imported fitments remain in asin_fitments as latent evidence and
+    # become visible automatically if that ASIN is added later.
+    library = vehicle_linkable_asin_catalog(product_library)
+    fitment_rows = asin_fitment_rows()
+    visible_families_by_asin: dict[str, set[str]] = {}
+    for fitment in fitment_rows:
+        asin = str(fitment.get("asin") or "").upper().strip()
+        product = library.get(asin) or {}
+        if asin and vehicle_product_fitment_matches(fitment, product):
+            _brand, _family_model, family_key = vehicle_fitment_family_identity(fitment)
+            visible_families_by_asin.setdefault(asin, set()).add(family_key)
     grouped: dict[str, dict[str, Any]] = {}
-    for fitment in asin_fitment_rows():
-        brand = str(fitment.get("vehicle_brand") or "").strip()
-        family_model = vehicle_family_model(fitment.get("vehicle_model"))
-        if not brand or not family_model:
-            brand = brand or str(fitment.get("brand") or "").strip()
-            family_model = family_model or str(fitment.get("vehicle_model") or fitment.get("model") or "").strip()
-        key = f"{brand.lower()}::{family_model.lower()}" if brand or family_model else f"fitment::{fitment.get('id')}"
+    for fitment in fitment_rows:
+        brand, family_model, key = vehicle_fitment_family_identity(fitment)
         item = grouped.setdefault(
             key,
             {
@@ -6358,13 +7249,21 @@ def vehicle_library_from_fitments() -> list[dict[str, Any]]:
                 "year_end": None,
                 "engine_code": "",
                 "image_url": fitment.get("vehicle_image_url"),
+                "wiki_title": fitment.get("vehicle_wiki_title") or "",
+                "wiki_extract": fitment.get("vehicle_wiki_extract") or "",
+                "source_url": fitment.get("vehicle_source_url") or "",
                 "vehicle_label": " ".join(x for x in [brand, family_model] if x),
                 "variant_count": 0,
                 "variants": [],
                 "asin_count": 0,
                 "monthly_sales": 0,
                 "monthly_revenue": 0,
+                "shared_monthly_sales": 0,
+                "shared_monthly_revenue": 0,
+                "shared_sales_asin_count": 0,
                 "related_asins": [],
+                "related_products": [],
+                "hidden_asins": set(),
                 "categories": set(),
                 "engines": set(),
             },
@@ -6373,6 +7272,10 @@ def vehicle_library_from_fitments() -> list[dict[str, Any]]:
             item["vehicle_id"] = fitment.get("vehicle_id")
         if not item.get("image_url") and fitment.get("vehicle_image_url"):
             item["image_url"] = fitment.get("vehicle_image_url")
+        if not item.get("wiki_extract") and fitment.get("vehicle_wiki_extract"):
+            item["wiki_title"] = fitment.get("vehicle_wiki_title") or item.get("wiki_title")
+            item["wiki_extract"] = fitment.get("vehicle_wiki_extract")
+            item["source_url"] = fitment.get("vehicle_source_url") or item.get("source_url")
         start = int_value(fitment.get("vehicle_year_start"))
         end = int_value(fitment.get("vehicle_year_end"))
         if start:
@@ -6381,6 +7284,9 @@ def vehicle_library_from_fitments() -> list[dict[str, Any]]:
             item["year_end"] = max([x for x in [item.get("year_end"), end] if x])
         if fitment.get("vehicle_engine_code"):
             item["engines"].add(str(fitment.get("vehicle_engine_code")).strip())
+        asin = str(fitment.get("asin") or "").upper()
+        candidate_product = library.get(asin, {})
+        linked_asin = asin if vehicle_product_fitment_matches(fitment, candidate_product) else ""
         variant = {
             "fitment_id": fitment.get("id"),
             "vehicle_id": fitment.get("vehicle_id"),
@@ -6392,18 +7298,39 @@ def vehicle_library_from_fitments() -> list[dict[str, Any]]:
             "year_end": fitment.get("vehicle_year_end"),
             "engine_code": fitment.get("vehicle_engine_code"),
             "label": vehicle_variant_label(fitment),
-            "asin": str(fitment.get("asin") or "").upper(),
+            "asin": linked_asin,
         }
-        if not any(str(v.get("vehicle_id") or "") == str(variant.get("vehicle_id") or "") and v.get("label") == variant.get("label") for v in item["variants"]):
+        existing_variant = next(
+            (
+                v
+                for v in item["variants"]
+                if str(v.get("vehicle_id") or "") == str(variant.get("vehicle_id") or "")
+                and v.get("label") == variant.get("label")
+            ),
+            None,
+        )
+        if not existing_variant:
             item["variants"].append(variant)
             item["variant_count"] += 1
-        asin = str(fitment.get("asin") or "").upper()
-        product = library.get(asin, {})
-        if asin and asin not in item["related_asins"]:
+        elif linked_asin and not existing_variant.get("asin"):
+            existing_variant["asin"] = linked_asin
+        product = library.get(linked_asin, {})
+        if linked_asin and linked_asin not in item["related_asins"]:
+            asin = linked_asin
             item["related_asins"].append(asin)
+            item["related_products"].append(product)
             item["asin_count"] += 1
-            item["monthly_sales"] += float(product.get("monthly_sales") or 0)
-            item["monthly_revenue"] += float(product.get("monthly_revenue") or 0)
+            raw_sales = float(product.get("monthly_sales") or 0)
+            raw_revenue = float(product.get("monthly_revenue") or 0)
+            family_count = max(len(visible_families_by_asin.get(asin) or []), 1)
+            item["monthly_sales"] += raw_sales / family_count
+            item["monthly_revenue"] += raw_revenue / family_count
+            item["shared_monthly_sales"] += raw_sales
+            item["shared_monthly_revenue"] += raw_revenue
+            if family_count > 1:
+                item["shared_sales_asin_count"] += 1
+        elif asin:
+            item["hidden_asins"].add(asin)
         if product.get("category_path"):
             item["categories"].add(product.get("category_path"))
     out = []
@@ -6411,14 +7338,23 @@ def vehicle_library_from_fitments() -> list[dict[str, Any]]:
         item["variants"] = sorted(item["variants"], key=lambda x: (str(x.get("model") or ""), int_value(x.get("year_start")) or 0, str(x.get("engine_code") or "")))
         item["engine_code"] = " / ".join(sorted(item.pop("engines")))
         reference = vehicle_family_reference(item.get("brand"), item.get("model"))
-        item["wiki_title"] = reference.get("wiki_title", "")
-        item["wiki_extract"] = reference.get("wiki_extract", "")
+        item["wiki_title"] = item.get("wiki_title") or reference.get("wiki_title", "")
+        item["wiki_extract"] = item.get("wiki_extract") or reference.get("wiki_extract", "")
         item["zh_summary"] = reference.get("zh_summary", "")
-        item["source_url"] = reference.get("source_url", "")
+        item["source_url"] = item.get("source_url") or reference.get("source_url", "")
         item["platform_family"] = reference.get("platform_title", "")
         if not item.get("image_url") and reference.get("image_url"):
             item["image_url"] = reference.get("image_url")
         item["related_asins"] = " | ".join(item["related_asins"])
+        item["monthly_sales"] = round(item["monthly_sales"], 2)
+        item["monthly_revenue"] = round(item["monthly_revenue"], 2)
+        item["shared_monthly_sales"] = round(item["shared_monthly_sales"], 2)
+        item["shared_monthly_revenue"] = round(item["shared_monthly_revenue"], 2)
+        item["sales_scope"] = "dedup_allocated" if item.get("shared_sales_asin_count") else "direct"
+        latent_asins = sorted(item.pop("hidden_asins"))
+        item["hidden_asin_count"] = len(latent_asins)
+        item["latent_asin_count"] = len(latent_asins)
+        item["latent_asins"] = " | ".join(latent_asins)
         item["related_categories"] = " | ".join(sorted(item.pop("categories")))
         out.append(item)
     return sorted(out, key=lambda x: (str(x.get("brand") or ""), str(x.get("model") or ""), str(x.get("year_start") or "")))
@@ -6713,8 +7649,9 @@ def create_or_update_platform(entry: dict[str, Any], platform_id: int | None = N
     return int(pid)
 
 
-def platform_library_from_fitments() -> list[dict[str, Any]]:
-    library = {str(row.get("asin") or "").upper(): row for row in build_product_library()}
+def platform_library_from_fitments(product_library: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    source_rows = product_library if product_library is not None else build_product_library()
+    library = {str(row.get("asin") or "").upper(): row for row in source_rows}
     vehicles_by_platform: dict[int, list[dict[str, Any]]] = {}
     for link in platform_vehicle_rows():
         vehicles_by_platform.setdefault(int(link.get("platform_id") or 0), []).append(link)
@@ -7069,13 +8006,37 @@ def parse_suggestion_json(value: Any) -> dict[str, Any]:
         return {}
 
 
+def sanitize_fitment_suggestion(suggestion: dict[str, Any]) -> dict[str, Any]:
+    if not suggestion:
+        return {}
+    cleaned = dict(suggestion)
+    vehicles: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, int, int]] = set()
+    for vehicle in suggestion.get("candidate_vehicles") or []:
+        model = re.sub(r"[^a-z0-9]+", "", str(vehicle.get("model") or "").lower())
+        if not model or model in {"note", "notes", "only", "fitment", "compatible"} or re.fullmatch(r"\d{1,3}", model):
+            continue
+        key = (
+            str(vehicle.get("brand") or "").strip().lower(),
+            model,
+            int_value(vehicle.get("year_start")),
+            int_value(vehicle.get("year_end")),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        vehicles.append(vehicle)
+    cleaned["candidate_vehicles"] = vehicles
+    return cleaned
+
+
 def product_fitment_suggestion(library: dict[str, Any], edit: dict[str, Any], text_rows: list[dict[str, Any]]) -> dict[str, Any]:
     for source in [edit, *(text_rows or [])]:
         suggestion = parse_suggestion_json(source.get("fitment_suggestion_json") if source else "")
         if suggestion:
-            return suggestion
+            return sanitize_fitment_suggestion(suggestion)
     latest_text = text_rows[0] if text_rows else {}
-    return fitment_type_suggestion(
+    return sanitize_fitment_suggestion(fitment_type_suggestion(
         edit.get("amazon_title") or library.get("amazon_title") or latest_text.get("title"),
         edit.get("brand") or library.get("brand") or latest_text.get("brand"),
         latest_text.get("about_items"),
@@ -7084,7 +8045,7 @@ def product_fitment_suggestion(library: dict[str, Any], edit: dict[str, Any], te
         edit.get("fitment_models") or library.get("fitment_models") or latest_text.get("fitment_models"),
         latest_text.get("raw_text"),
         edit.get("notes"),
-    )
+    ))
 
 
 def extract_asin_from_url_or_text(value: str) -> str:
@@ -7380,8 +8341,20 @@ def enrich_vehicle_from_wikipedia(vehicle_id: int, apply_update: bool = True) ->
         image_url = str(vehicle.get("image_url") or "").strip() or str(evidence.get("image_url") or "").strip()
         with db() as conn:
             conn.execute(
-                "update vehicles set image_url=?, notes=?, updated_at=? where id=?",
-                (image_url, notes, now(), vehicle_id),
+                """
+                update vehicles
+                set image_url=?, wiki_title=?, wiki_extract=?, source_url=?, notes=?, updated_at=?
+                where id=?
+                """,
+                (
+                    image_url,
+                    evidence.get("title") or "",
+                    evidence.get("extract") or "",
+                    evidence.get("url") or "",
+                    notes,
+                    now(),
+                    vehicle_id,
+                ),
             )
             conn.execute(
                 """
@@ -7723,34 +8696,102 @@ def start_vehicle_wiki_backfill_worker() -> None:
     VEHICLE_WIKI_THREAD.start()
 
 
-def build_product_library() -> list[dict[str, Any]]:
-    scores = {str(r.get("asin") or "").upper(): r for r in calc_scores()}
+def compact_fitment_years(start: Any, end: Any) -> str:
+    year_start = int_value(start)
+    year_end = int_value(end)
+    if not year_start and not year_end:
+        return ""
+    if year_start and year_end and year_start == year_end:
+        return str(year_start)[-2:]
+    if year_start and year_end:
+        return f"{str(year_start)[-2:]}–{str(year_end)[-2:]}"
+    if year_start:
+        return f"{str(year_start)[-2:]}+"
+    return f"≤{str(year_end)[-2:]}"
+
+
+def compact_vehicle_fitment_tags(fitments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    tags: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for fitment in fitments:
+        brand = str(fitment.get("vehicle_brand") or "").strip()
+        model = str(fitment.get("vehicle_model") or "").strip()
+        generation = str(fitment.get("vehicle_generation") or fitment.get("vehicle_chassis_code") or "").strip()
+        # Some imported model names already carry a full year suffix. Strip it
+        # before appending the compact year range so pills stay short.
+        model_label = re.sub(
+            r"\s+(?:19|20)\d{2}\s*(?:[-–]\s*(?:19|20)\d{2}|\+)?\s*$",
+            "",
+            model,
+        ).strip()
+        if model_label and re.fullmatch(r"[\d\W]+", model_label) and brand:
+            model_label = f"{brand} {model_label}"
+        if generation and not re.search(r"(?:19|20)\d{2}", generation) and len(generation) <= 12 and generation.lower() not in model_label.lower():
+            model_label = " ".join(x for x in [model_label, generation] if x)
+        years = compact_fitment_years(fitment.get("vehicle_year_start"), fitment.get("vehicle_year_end"))
+        short_label = " ".join(x for x in [model_label or brand, years] if x).strip()
+        full_label = str(fitment.get("vehicle_label") or short_label).strip()
+        dedupe_key = short_label.casefold()
+        if not short_label or dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        tags.append(
+            {
+                "label": short_label,
+                "full_label": full_label,
+                "vehicle_id": fitment.get("vehicle_id"),
+            }
+        )
+    return tags
+
+
+def compact_platform_label(label: Any) -> str:
+    text = re.sub(r"\s+", " ", str(label or "").strip())
+    if len(text) <= 24:
+        return text
+    first = re.split(r"\s*[|,/·]\s*", text, maxsplit=1)[0].strip()
+    return first if 0 < len(first) <= 24 else f"{text[:21].rstrip()}…"
+
+
+def build_product_library(score_rows: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    excluded_asins = globally_excluded_asins()
+    scores = {
+        str(r.get("asin") or "").upper(): r
+        for r in (score_rows if score_rows is not None else calc_scores())
+        if str(r.get("asin") or "").upper().strip() not in excluded_asins
+        and normalize_brand_key(r.get("brand")) != "apremium"
+    }
     manual_latest = latest_by_asin(query("select * from manual_entries order by created_at asc"), "created_at")
     text_latest = latest_by_asin(query("select * from text_entries order by created_at asc"), "created_at")
     core_latest = latest_by_asin(query("select * from core_data_entries order by created_at asc"), "created_at")
     edits = {str(r.get("asin") or "").upper(): r for r in query("select * from product_edits")}
     candidates = {str(r.get("asin") or "").upper(): r for r in query("select * from candidate_asin")}
     categories = query("select * from category_market_library order by updated_at desc")
+    category_relations_by_asin: dict[str, list[dict[str, Any]]] = {}
+    for relation in query("select * from category_related_asin where coalesce(asin,'')<>'' and not exists(select 1 from global_excluded_asin e where upper(e.asin)=upper(category_related_asin.asin))"):
+        relation_asin = str(relation.get("asin") or "").upper().strip()
+        if relation_asin:
+            category_relations_by_asin.setdefault(relation_asin, []).append(relation)
+    vehicle_fitments_by_asin: dict[str, list[dict[str, Any]]] = {}
+    for fitment in asin_fitment_rows():
+        fitment_asin = str(fitment.get("asin") or "").upper().strip()
+        if fitment_asin:
+            vehicle_fitments_by_asin.setdefault(fitment_asin, []).append(fitment)
     platform_fitments_by_asin: dict[str, list[dict[str, Any]]] = {}
     for fitment in asin_platform_fitment_rows():
         fitment_asin = str(fitment.get("asin") or "").upper().strip()
         if fitment_asin:
             platform_fitments_by_asin.setdefault(fitment_asin, []).append(fitment)
-    vehicle_fitment_asins = {
-        str(fitment.get("asin") or "").upper().strip()
-        for fitment in asin_fitment_rows()
-        if str(fitment.get("asin") or "").strip()
-    }
-    asins = sorted(
+    asins = sorted((
         set(scores)
         | set(manual_latest)
         | set(text_latest)
         | set(core_latest)
         | set(edits)
         | set(candidates)
+        | set(vehicle_fitments_by_asin)
         | set(platform_fitments_by_asin)
-        | vehicle_fitment_asins
-    )
+    ) - excluded_asins)
     rows: list[dict[str, Any]] = []
     for asin in asins:
         score = scores.get(asin, {})
@@ -7759,12 +8800,22 @@ def build_product_library() -> list[dict[str, Any]]:
         core = core_latest.get(asin, {})
         edit = edits.get(asin, {})
         candidate = candidates.get(asin, {})
+        vehicle_fitments = vehicle_fitments_by_asin.get(asin, [])
+        vehicle_fitment_tags = compact_vehicle_fitment_tags(vehicle_fitments)
         platform_fitments = platform_fitments_by_asin.get(asin, [])
         platform_labels = []
+        platform_fitment_tags = []
         for fitment in platform_fitments:
             label = str(fitment.get("platform_label") or fitment.get("linked_platform_name") or "").strip()
             if label and label not in platform_labels:
                 platform_labels.append(label)
+                platform_fitment_tags.append(
+                    {
+                        "label": compact_platform_label(label),
+                        "full_label": label,
+                        "platform_id": fitment.get("platform_id"),
+                    }
+                )
         row = {
             "asin": asin,
             "custom_name": manual.get("product_name") or "",
@@ -7797,6 +8848,11 @@ def build_product_library() -> list[dict[str, Any]]:
             "review_count": score.get("review_count") or text.get("rating_count") or core.get("review_count"),
             "rating_avg": score.get("rating_avg") or text.get("rating_avg") or core.get("rating_avg"),
             "fulfillment": text.get("fulfillment") or "",
+            "seller_name": text.get("seller_name") or "",
+            "seller_location": text.get("seller_location") or "",
+            "seller_country": text.get("seller_country") or "",
+            "seller_country_code": text.get("seller_country_code") or "",
+            "seller_country_source": text.get("seller_country_source") or "",
             "seller_count": score.get("seller_count") or text.get("seller_count") or "",
             "fba_fees": text.get("fba_fees"),
             "gross_margin": text.get("gross_margin"),
@@ -7831,7 +8887,10 @@ def build_product_library() -> list[dict[str, Any]]:
             "traffic_keywords": core.get("traffic_keywords") or "",
             "manual_notes": manual.get("notes") or score.get("manual_notes") or "",
             "candidate_status": candidate.get("status") or "",
+            "vehicle_fitment_tags": vehicle_fitment_tags,
+            "vehicle_fitment_count": len(vehicle_fitments),
             "platform_summary": " | ".join(platform_labels),
+            "platform_fitment_tags": platform_fitment_tags,
             "platform_fitment_count": len(platform_fitments),
             "updated_at": max(str(manual.get("created_at") or ""), str(text.get("created_at") or ""), str(core.get("created_at") or ""), str(edit.get("updated_at") or ""), str(candidate.get("updated_at") or "")),
         }
@@ -7842,7 +8901,27 @@ def build_product_library() -> list[dict[str, Any]]:
                     if not value:
                         continue
                 row[key] = value
-        category_matches = category_matches_for_product(row, categories)
+        if normalize_brand_key(row.get("brand")) == "apremium":
+            continue
+        explicit_source_flags = {
+            "manual": asin in manual_latest,
+            "pasted_or_imported": asin in text_latest,
+            "core_data": asin in core_latest,
+            "product_edit": bool(
+                usable_product_title(edit.get("amazon_title"))
+                or str(edit.get("custom_name") or "").strip()
+            ),
+        }
+        row["product_library_source_flags"] = explicit_source_flags
+        row["is_explicit_product_record"] = any(explicit_source_flags.values())
+        row["has_product_identity"] = bool(
+            usable_product_title(row.get("amazon_title"))
+            or str(row.get("custom_name") or "").strip()
+        )
+        row["is_product_library_visible"] = bool(
+            row["is_explicit_product_record"] and row["has_product_identity"]
+        )
+        category_matches = category_matches_for_product(row, categories, category_relations_by_asin.get(asin, []))
         row["category_matches"] = category_matches
         row["category_summary"] = " | ".join(
             f"{match.get('category_name')}({match.get('match_type')})"
@@ -7851,6 +8930,53 @@ def build_product_library() -> list[dict[str, Any]]:
         )
         rows.append(row)
     return rows
+
+
+def vehicle_linkable_asin_catalog(product_library: list[dict[str, Any]] | None = None) -> dict[str, dict[str, Any]]:
+    """Return the managed ASIN universe with enough data for vehicle links."""
+    source_rows = product_library if product_library is not None else build_product_library()
+    catalog = {
+        str(row.get("asin") or "").upper().strip(): dict(row)
+        for row in source_rows
+        if str(row.get("asin") or "").strip()
+    }
+    market_rows = query(
+        """
+        select r.*, c.category_name, c.category_name_en
+        from category_related_asin r
+        left join category_market_library c on c.id=r.category_id
+        where coalesce(r.asin,'')<>''
+          and not exists(select 1 from global_excluded_asin e where upper(e.asin)=upper(r.asin))
+        order by coalesce(r.monthly_revenue,0) desc, r.id desc
+        """
+    )
+    field_map = {
+        "amazon_title": "product_title",
+        "brand": "brand",
+        "image_url": "image_url",
+        "monthly_sales": "monthly_sales",
+        "monthly_revenue": "monthly_revenue",
+        "price": "price",
+        "rating_avg": "rating",
+        "review_count": "reviews",
+        "launch_date": "launch_date",
+    }
+    for row in market_rows:
+        asin = str(row.get("asin") or "").upper().strip()
+        if not asin:
+            continue
+        product = catalog.setdefault(asin, {"asin": asin, "amazon_url": amazon_us_url(asin)})
+        for target, source in field_map.items():
+            if product.get(target) in [None, ""] and row.get(source) not in [None, ""]:
+                product[target] = row.get(source)
+        category_path = str(row.get("category_path") or row.get("category_name") or "").strip()
+        if not product.get("category_path") and category_path:
+            product["category_path"] = category_path
+        if not product.get("modification_lane") and row.get("category_name"):
+            product["modification_lane"] = row.get("category_name")
+        product.setdefault("market_category_id", row.get("category_id"))
+        product.setdefault("market_relation_status", row.get("relation_status"))
+    return catalog
 
 
 def calc_scores(weights: dict[str, Any] | None = None) -> list[dict[str, Any]]:
@@ -7978,7 +9104,12 @@ def calc_scores(weights: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         base["manual_supply_score"] = m.get("supply_score") or 3
         base["manual_risk_score"] = m.get("risk_score") or 3
 
-    rows = list(by_asin.values())
+    excluded_asins = globally_excluded_asins()
+    rows = [
+        row for asin, row in by_asin.items()
+        if str(asin or "").upper().strip() not in excluded_asins
+        and normalize_brand_key(row.get("brand")) != "apremium"
+    ]
     sales_vals = [r.get("monthly_sales") for r in rows if r.get("monthly_sales") is not None]
     revenue_vals = [r.get("monthly_revenue") for r in rows if r.get("monthly_revenue") is not None]
     bsr_vals = [r.get("small_bsr") or r.get("large_bsr") for r in rows if (r.get("small_bsr") or r.get("large_bsr")) is not None]
@@ -8482,18 +9613,25 @@ def category_list_items(product_library: list[dict[str, Any]] | None = None) -> 
     if product_library is None:
         product_library = build_product_library()
     product_asins = {str(item.get("asin") or "").upper().strip() for item in product_library if str(item.get("asin") or "").strip()}
-    related_by_category = {
-        row["id"]: query("select * from category_related_asin where category_id=?", (row["id"],))
-        for row in categories
-    }
+    related_by_category: dict[int, list[dict[str, Any]]] = {}
+    for related in query("select * from category_related_asin"):
+        category_id = int(related.get("category_id") or 0)
+        if category_id:
+            related_by_category.setdefault(category_id, []).append(related)
     for row in categories:
         attach_latest_sales_update_display(row)
         related_rows = annotate_related_asin_quality(row, related_by_category.get(row["id"], []))
+        row.update(category_competition_metrics(related_rows))
+        row.update(sample_revenue_cr3(related_rows))
         row.update(sample_revenue_cr4(related_rows))
-        row.update(market_revenue_cr4(related_rows))
         row.update(category_market_match_stats(related_rows))
         row.update(retained_sample_market_metrics(related_rows, row))
-        row["product_library_match_count"] = len(product_category_matches(row, related_rows, product_library))
+        overlap_count = len(product_category_matches(row, related_rows, product_library))
+        retained_count = row.get("retained_sample_count") or 0
+        row["product_library_match_count"] = overlap_count
+        row["product_library_overlap_count"] = overlap_count
+        row["product_library_total_count"] = len(product_asins)
+        row["product_library_overlap_rate"] = round(overlap_count / retained_count * 100, 2) if retained_count else None
         row.update(market_top5_fill_metrics(related_rows, product_asins))
         row["suspect_sample_count"] = sum(1 for item in related_rows if item.get("sample_quality_status") == "疑似错类")
         row["review_sample_count"] = sum(1 for item in related_rows if item.get("sample_quality_status") == "需人工复核")
@@ -8735,6 +9873,262 @@ def import_category_market_overlay_endpoint(category_id: int, file: UploadFile =
     return {"ok": True, "file": category_report_rel_path(target), "result": result}
 
 
+EXHAUST_HEADER_PLATFORM_SPECS = {
+    "LS Engine": {
+        "platform_type": "Engine Platform",
+        "platform_name": "LS Engine",
+        "manufacturer": "General Motors",
+        "platform_family": "GM Small Block V8 Gen III / Gen IV",
+        "platform_codes": "LS1 / LS2 / LS3 / LS6 / LS7 / LS9 / Vortec 4.8L-6.2L",
+        "system_type": "LS Swap / Factory LS Exhaust Header Fitment",
+    },
+    "GM LT Gen V": {
+        "platform_type": "Engine Platform",
+        "platform_name": "GM LT Engine",
+        "manufacturer": "General Motors",
+        "platform_family": "GM LT Small Block V8 (Gen II / Gen V)",
+        "platform_codes": "Gen II LT1 / LT4 / L99; Gen V LT1 / LT4 / L83 / L86 / L8B",
+        "system_type": "LT engine-family grouping; exact generation remains product-specific",
+    },
+    "GM SBC": {
+        "platform_type": "Engine Platform",
+        "platform_name": "GM SBC Engine",
+        "manufacturer": "General Motors / Chevrolet",
+        "platform_family": "Chevrolet Small Block V8 Gen I",
+        "platform_codes": "262 / 265 / 267 / 283 / 302 / 305 / 307 / 327 / 350 / 400",
+        "system_type": "SBC engine-family grouping; conventional and Vortec head interfaces remain product-specific",
+    },
+    "Mini Bike": {
+        "platform_type": "Powersports Mods",
+        "platform_name": "Mini Bike",
+        "manufacturer": "Multi-brand",
+        "platform_family": "Honda GX160/GX200 clone / Predator 196-224cc",
+        "platform_codes": "GX160 / GX200 / Predator 196 / Predator 212 / Predator 224",
+        "system_type": "Mini Bike / Go-Kart exhaust fitment",
+    },
+    "HEMI Gen III": {
+        "platform_type": "Engine Platform",
+        "platform_name": "Chrysler HEMI Gen III",
+        "manufacturer": "Chrysler / Dodge / Ram",
+        "platform_family": "Gen III HEMI V8",
+        "platform_codes": "5.7L / 6.1L / 6.2L / 6.4L HEMI",
+        "system_type": "HEMI exhaust header fitment",
+    },
+}
+
+
+def classify_exhaust_header_segment(row: dict[str, Any]) -> dict[str, str]:
+    text = " ".join(
+        str(row.get(key) or "")
+        for key in ("product_title", "bullet_points", "product_overview", "category_path", "sub_category")
+    ).lower()
+    text = re.sub(r"[–—−]", "-", text)
+
+    def result(segment: str, group: str, confidence: str, reason: str) -> dict[str, str]:
+        return {
+            "market_segment": segment,
+            "market_segment_group": group,
+            "classification_confidence": confidence,
+            "classification_reason": reason,
+        }
+
+    if any(token in text for token in ("mini bike", "go kart", "predator 212", "predator 224", "196cc", "212cc", "224cc", "gx160", "gx200", "coleman ct200")):
+        return result("Mini Bike / Go-Kart 排气", "Mini Bike", "High", "标题明确包含Mini Bike、Go-Kart或196-224cc水平轴发动机")
+
+    lt_explicit = bool(re.search(r"\b(lt1|lt4|l83|l86|l8b)\b", text)) or "lt style" in text or "gen v" in text
+    lt_vehicle = bool(re.search(r"\b2014(?:\s*-|\s+|\+)20", text)) and any(token in text for token in ("silverado", "sierra", "tahoe", "yukon", "escalade")) and any(token in text for token in ("5.3l", "6.2l"))
+    if lt_explicit or lt_vehicle:
+        return result("GM LT Gen V 车型头段", "GM LT Gen V", "High" if lt_explicit else "Medium", "识别到LT代号/Gen V，或2014+ GM 5.3L/6.2L车型组合")
+
+    sbc_explicit = any(token in text for token in ("small block chevy", "small block sbc", "chevy small block", " sbc ", "chevy sb "))
+    sbc_sizes = sum(token in text for token in (" 265", " 283", " 302", " 305", " 307", " 327", " 350", " 400")) >= 3
+    if sbc_explicit or sbc_sizes:
+        return result("GM SBC 头段", "GM SBC", "High" if sbc_explicit else "Medium", "识别到SBC/Small Block Chevy或典型Gen I排量组合")
+
+    ls_explicit = "ls swap" in text or "lsx" in text or bool(re.search(r"\bls(?:1|2|3|6|7|9)\b", text))
+    ls_truck = any(token in text for token in ("silverado", "sierra", "tahoe", "yukon", "suburban", "escalade", "avalanche")) and sum(token in text for token in ("4.8l", "5.3l", "6.0l", "6.2l")) >= 2
+    if ls_explicit or "ls style engine" in text or ls_truck:
+        if "long tube" in text:
+            return result("LS Swap 长头段", "LS Engine", "High", "识别到LS/LS Swap与Long Tube")
+        if "ls swap" in text or any(token in text for token in ("shorty", "block hugger", "conversion swap", "swaps only")):
+            return result("LS Swap 短头段 / 通用移植", "LS Engine", "High" if ls_explicit else "Medium", "识别到LS移植与Shorty/通用移植语义")
+        return result("原厂LS车型直装头段", "LS Engine", "Medium", "识别到GM卡车/SUV车型与LS系列排量组合")
+
+    if "hemi" in text and any(token in text for token in ("dodge", "ram", "chrysler", "5.7l", "6.4l")):
+        return result("HEMI车型头段", "HEMI Gen III", "High", "识别到Dodge/Ram/Chrysler与HEMI发动机")
+
+    if any(token in text for token in ("f-150", "f150", "mustang", "powerstroke", " ford ")):
+        return result("Ford车型头段", "Ford Engine / Vehicle", "Medium", "识别到Ford车型或发动机，但尚未细分具体发动机平台")
+
+    if any(token in text for token in ("header", "exhaust manifold")):
+        return result("其他车型头段", "Other Vehicle Engine", "Low", "确认是头段/排气歧管，但发动机平台证据不足")
+    return result("待复核", "Unclassified", "Low", "现有标题、Bullet和简介不足以确定头段子类")
+
+
+def category_segment_summary(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        segment = str(row.get("market_segment") or "待分类").strip() or "待分类"
+        item = grouped.setdefault(segment, {
+            "market_segment": segment,
+            "market_segment_group": str(row.get("market_segment_group") or "").strip(),
+            "asin_count": 0,
+            "monthly_sales": 0.0,
+            "monthly_revenue": 0.0,
+            "avg_price": None,
+            "priced_count": 0,
+            "price_total": 0.0,
+        })
+        item["asin_count"] += 1
+        # Market-normalized fields are the canonical opportunity-analysis values.
+        # Imported source rows may leave legacy monthly_* fields empty even when
+        # market_monthly_* contains valid SellerSprite data.
+        item["monthly_sales"] += number(row.get("market_monthly_sales")) or number(row.get("latest_monthly_sales")) or number(row.get("monthly_sales")) or 0
+        item["monthly_revenue"] += number(row.get("market_monthly_revenue")) or number(row.get("latest_monthly_revenue")) or number(row.get("monthly_revenue")) or 0
+        price = number(row.get("market_price")) or number(row.get("latest_price")) or number(row.get("price"))
+        if price is not None:
+            item["price_total"] += price
+            item["priced_count"] += 1
+    output = []
+    for item in grouped.values():
+        item["monthly_sales"] = round(item["monthly_sales"], 2)
+        item["monthly_revenue"] = round(item["monthly_revenue"], 2)
+        item["avg_price"] = round(item["price_total"] / item["priced_count"], 2) if item["priced_count"] else None
+        item.pop("price_total", None)
+        item.pop("priced_count", None)
+        output.append(item)
+    return sorted(output, key=lambda item: (-item["monthly_revenue"], item["market_segment"]))
+
+
+def ensure_platform_for_category_match(conn: sqlite3.Connection, group_name: str) -> int | None:
+    spec = EXHAUST_HEADER_PLATFORM_SPECS.get(group_name)
+    if not spec:
+        return None
+    existing = conn.execute(
+        "select id from platforms where lower(platform_name)=lower(?) limit 1",
+        (spec["platform_name"],),
+    ).fetchone()
+    if existing:
+        return int(existing["id"])
+    timestamp = now()
+    conn.execute(
+        """
+        insert into platforms(
+            platform_type,platform_name,manufacturer,platform_family,platform_codes,system_type,
+            platform_description,notes,created_at,updated_at
+        ) values(?,?,?,?,?,?,?,?,?,?)
+        """,
+        (
+            spec["platform_type"], spec["platform_name"], spec["manufacturer"], spec["platform_family"],
+            spec["platform_codes"], spec["system_type"],
+            "由排气头段市场样本自动归组，用于批量管理发动机平台与ASIN的适配关系。",
+            "自动分类仅建立平台级关联；具体底盘、转向柱和车架间隙仍需逐产品验证。",
+            timestamp, timestamp,
+        ),
+    )
+    return int(conn.execute("select last_insert_rowid() as id").fetchone()["id"])
+
+
+@app.post("/api/categories/{category_id}/auto-classify")
+def auto_classify_category(category_id: int, payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    apply_platform_links = bool(payload.get("apply_platform_links", True))
+    with db() as conn:
+        category = conn.execute("select * from category_market_library where id=?", (category_id,)).fetchone()
+        if not category:
+            raise HTTPException(status_code=404, detail="Category not found")
+        category_label = f"{category['category_name_en'] or ''} {category['category_keywords'] or ''}".lower()
+        if "exhaust header" not in category_label:
+            raise HTTPException(status_code=400, detail="当前自动分类规则仅支持 Exhaust Headers 品类")
+        sample_rows = [dict(row) for row in conn.execute("select * from category_related_asin where category_id=?", (category_id,)).fetchall()]
+        classified = 0
+        linked = 0
+        created_platforms: set[int] = set()
+        timestamp = now()
+        for sample in sample_rows:
+            classification = classify_exhaust_header_segment(sample)
+            conn.execute(
+                """
+                update category_related_asin
+                set market_segment=?, market_segment_group=?, classification_confidence=?,
+                    classification_reason=?, classified_at=?
+                where id=?
+                """,
+                (
+                    classification["market_segment"], "车型/平台专用改装",
+                    classification["classification_confidence"], classification["classification_reason"],
+                    timestamp, sample["id"],
+                ),
+            )
+            classified += 1
+            if not apply_platform_links:
+                continue
+            platform_id = ensure_platform_for_category_match(conn, classification["market_segment_group"])
+            if not platform_id:
+                continue
+            created_platforms.add(platform_id)
+            exists = conn.execute(
+                "select id from asin_platform_fitments where upper(asin)=? and platform_id=? limit 1",
+                (str(sample.get("asin") or "").upper().strip(), platform_id),
+            ).fetchone()
+            if exists or not str(sample.get("asin") or "").strip():
+                continue
+            platform = conn.execute("select platform_name,platform_type from platforms where id=?", (platform_id,)).fetchone()
+            conn.execute(
+                """
+                insert into asin_platform_fitments(
+                    asin,platform_id,platform_name,platform_type,fitment_confidence,fitment_source,
+                    fitment_note,verified_status,created_at,updated_at
+                ) values(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    str(sample["asin"]).upper().strip(), platform_id, platform["platform_name"], platform["platform_type"],
+                    classification["classification_confidence"], "Category auto classification: Exhaust Headers",
+                    f"{classification['market_segment']}；{classification['classification_reason']}。平台级候选，具体底盘适配仍需验证。",
+                    "Suggested", timestamp, timestamp,
+                ),
+            )
+            linked += 1
+        conn.execute("update category_market_library set updated_at=? where id=?", (timestamp, category_id))
+    return {
+        "ok": True,
+        "classified": classified,
+        "platform_links_created": linked,
+        "matched_platform_count": len(created_platforms),
+    }
+
+
+@app.get("/api/seller-origins/summary")
+def seller_origins_summary():
+    rows = query(
+        """
+        select distinct upper(r.asin) asin
+        from category_related_asin r
+        where coalesce(r.asin,'')<>''
+          and not exists(select 1 from global_excluded_asin e where upper(e.asin)=upper(r.asin))
+        """
+    )
+    global_stats = seller_origin_stats_for_asins([row["asin"] for row in rows])
+    categories = query(
+        """
+        select c.id category_id, c.category_code, c.category_name,
+               group_concat(distinct upper(r.asin)) as asins
+        from category_market_library c
+        left join category_related_asin r on r.category_id=c.id
+          and coalesce(r.asin,'')<>''
+          and not exists(select 1 from global_excluded_asin e where upper(e.asin)=upper(r.asin))
+        where coalesce(c.status,'')<>'archived_duplicate'
+        group by c.id, c.category_code, c.category_name
+        order by c.category_code, c.id
+        """
+    )
+    by_category = []
+    for category in categories:
+        asins = [value for value in str(category.pop("asins") or "").split(",") if value]
+        by_category.append({**category, **seller_origin_stats_for_asins(asins)})
+    return {"global": global_stats, "categories": by_category}
+
+
 @app.get("/api/categories/{category_id}")
 def category_detail(category_id: int):
     rows = query("select * from category_market_library where id=?", (category_id,))
@@ -8746,6 +10140,7 @@ def category_detail(category_id: int):
         select r.*
         from category_related_asin r
         where r.category_id=?
+          and not exists(select 1 from global_excluded_asin e where upper(e.asin)=upper(r.asin))
         order by
             case
                 when lower(coalesce(r.sample_status,'')) like '%待剔除%' or lower(coalesce(r.relation_status,'')) in ('remove_sample','ignored','excluded','rejected') then 4
@@ -8763,19 +10158,44 @@ def category_detail(category_id: int):
     related_asins = enrich_related_asins_from_product_library(related_asins, product_library, persist_missing=True)
     related_asins = normalize_related_asin_proportions(related_asins)
     related_asins = annotate_related_asin_quality(category_row, related_asins)
+    price_bands = category_price_bands_from_related(related_asins)
     cr4_metrics = sample_revenue_cr4(related_asins)
+    cr3_metrics = sample_revenue_cr3(related_asins)
+    competition_metrics = category_competition_metrics(related_asins)
     market_cr4_metrics = market_revenue_cr4(related_asins)
     market_match_stats = category_market_match_stats(related_asins)
+    seller_origin_stats = seller_origin_stats_for_asins([row.get("asin") for row in related_asins])
+    seller_origin_rows = query(
+        """
+        select upper(o.asin) asin, o.seller_name, o.business_name, o.business_address,
+               o.country_code, o.country_name, o.seller_url as origin_source_url, o.source as origin_source
+        from asin_seller_origin o
+        join category_related_asin r on upper(r.asin)=upper(o.asin)
+        where r.category_id=? and length(trim(coalesce(o.country_code,'')))>0
+        """,
+        (category_id,),
+    )
+    origin_by_asin = {row["asin"]: row for row in seller_origin_rows}
+    for related in related_asins:
+        origin = origin_by_asin.get(str(related.get("asin") or "").upper().strip())
+        if origin:
+            related.update(origin)
+    china_seller_asins = [row for row in seller_origin_rows if row.get("country_code") == "CN"]
     category_row.update(retained_sample_market_metrics(related_asins, category_row))
-    category_row.update(market_cr4_metrics)
+    category_row.update(competition_metrics)
+    category_row.update(cr3_metrics)
+    category_row.update(cr4_metrics)
     category_row.update(market_match_stats)
     related_asins = top5_sample_rows(related_asins)
     top5_related_asins = related_asins[:5]
     trend = query("select * from category_trend where category_id=? order by period", (category_id,))
     product_matches = product_category_matches(category_row, related_asins, product_library)
-    brands = query("select * from category_brand_concentration where category_id=? order by coalesce(ranking, 999999)", (category_id,))
-    sellers = query("select * from category_seller_concentration where category_id=? order by coalesce(ranking, 999999)", (category_id,))
-    price_bands = query("select * from category_price_band where category_id=? order by id", (category_id,))
+    category_row["product_library_match_count"] = len(product_matches)
+    category_row["product_library_overlap_count"] = len(product_matches)
+    category_row["product_library_total_count"] = len({str(item.get("asin") or "").upper().strip() for item in product_library if str(item.get("asin") or "").strip()})
+    category_row["product_library_overlap_rate"] = round(len(product_matches) / category_row["retained_sample_count"] * 100, 2) if category_row.get("retained_sample_count") else None
+    brands = sample_group_concentration_rows(related_asins, "brand")
+    sellers = sample_group_concentration_rows(related_asins, "seller")
     update_snapshots = query(
         """
         select *
@@ -8800,12 +10220,16 @@ def category_detail(category_id: int):
     return {
         "category": {**category_row, **cr4_metrics},
         "sample_cr4_metrics": cr4_metrics,
-        "sample_cr3_metrics": cr4_metrics,
+        "sample_cr3_metrics": cr3_metrics,
+        "competition_metrics": competition_metrics,
         "market_cr4_metrics": market_cr4_metrics,
         "market_match_stats": market_match_stats,
-        "decision_layer": build_decision_layer(category_row, trend, top5_related_asins, product_matches, brands, sellers, price_bands),
+        "seller_origin_stats": seller_origin_stats,
+        "china_seller_asins": china_seller_asins,
+        "decision_layer": cached_decision_layer(category_row, trend, related_asins, product_matches, brands, sellers, price_bands),
         "trend": trend,
         "related_asins": related_asins,
+        "market_segments": category_segment_summary(related_asins),
         "top5_related_asins": top5_related_asins,
         "product_matches": product_matches,
         "brands": brands,
@@ -8833,6 +10257,43 @@ def update_category_status(category_id: int, payload: dict[str, Any] | None = No
         else:
             conn.execute("update category_market_library set opportunity_notes=?, updated_at=? where id=?", (notes, now(), category_id))
     return {"ok": True}
+
+
+@app.post("/api/categories/{category_id}/market-evaluation")
+def update_category_market_evaluation(category_id: int, payload: dict[str, Any] | None = None):
+    payload = payload or {}
+    evaluation = str(payload.get("market_evaluation") or "").strip()
+    raw_rating = payload.get("market_star_rating")
+    star_rating = None
+    if raw_rating not in (None, ""):
+        try:
+            star_rating = int(raw_rating)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Market star rating must be an integer from 1 to 5")
+        if star_rating < 1 or star_rating > 5:
+            raise HTTPException(status_code=400, detail="Market star rating must be between 1 and 5")
+    if len(evaluation) > 20000:
+        raise HTTPException(status_code=400, detail="Market evaluation is too long (maximum 20,000 characters)")
+    evaluated_at = now()
+    with db() as conn:
+        existing = conn.execute("select id from category_market_library where id=?", (category_id,)).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Category not found")
+        conn.execute(
+            """
+            update category_market_library
+            set market_evaluation=?, market_star_rating=?, market_evaluated_at=?, updated_at=?
+            where id=?
+            """,
+            (evaluation, star_rating, evaluated_at, evaluated_at, category_id),
+        )
+    return {
+        "ok": True,
+        "category_id": category_id,
+        "market_evaluation": evaluation,
+        "market_star_rating": star_rating,
+        "market_evaluated_at": evaluated_at,
+    }
 
 
 @app.post("/api/categories/{category_id}/metadata")
@@ -8948,6 +10409,21 @@ def manual_add_category_asin(category_id: int, asin: str, payload: dict[str, Any
     category_rows = query("select * from category_market_library where id=?", (category_id,))
     if not category_rows:
         raise HTTPException(status_code=404, detail="Category not found")
+    excluded_rows = query(
+        "select reason,created_at from category_excluded_asin where category_id=? and upper(asin)=?",
+        (category_id, asin),
+    )
+    force_restore = bool(payload.get("force_restore"))
+    if excluded_rows and not force_restore:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "该ASIN已被当前品类明确排除；如确需恢复，请使用强制恢复操作。",
+                "asin": asin,
+                "category_id": category_id,
+                "reason": excluded_rows[0].get("reason") or "",
+            },
+        )
     library = next((row for row in build_product_library() if str(row.get("asin") or "").upper() == asin), {"asin": asin})
     title = str(library.get("amazon_title") or library.get("title") or payload.get("product_title") or "").strip()
     brand = str(library.get("brand") or payload.get("brand") or "").strip()
@@ -8955,7 +10431,8 @@ def manual_add_category_asin(category_id: int, asin: str, payload: dict[str, Any
     category_path = str(library.get("category_path") or payload.get("category_path") or "").strip()
     imported_at = now()
     with db() as conn:
-        conn.execute("delete from category_excluded_asin where category_id=? and upper(asin)=?", (category_id, asin))
+        if force_restore:
+            conn.execute("delete from category_excluded_asin where category_id=? and upper(asin)=?", (category_id, asin))
         conn.execute(
             """
             insert into category_related_asin(
@@ -9048,7 +10525,7 @@ def product_detail(asin: str):
     asin = asin.upper().strip()
     if not asin:
         raise HTTPException(status_code=400, detail="ASIN is required")
-    library = next((row for row in build_product_library() if str(row.get("asin") or "").upper() == asin), {"asin": asin})
+    library = vehicle_linkable_asin_catalog().get(asin, {"asin": asin})
     category_matches = library.get("category_matches") or category_matches_for_product(library)
     text_rows = query("select * from text_entries where upper(asin)=? order by created_at desc limit 50", (asin,))
     sales_rows = query("select * from sales_history where upper(asin)=? order by period desc limit 100", (asin,))
@@ -9103,6 +10580,7 @@ def product_detail(asin: str):
         "manual": query("select * from manual_entries where upper(asin)=? order by created_at desc limit 50", (asin,)),
         "text_entries": text_rows,
         "fitments": asin_fitment_rows(asin),
+        "variation_vehicle_candidates": asin_variation_vehicle_rows(asin),
         "fitment_evidence": query("select * from fitment_evidence where upper(asin)=? order by updated_at desc, id desc limit 100", (asin,)),
         "platform_fitments": asin_platform_fitment_rows(asin),
         "vehicles": vehicle_options(),
@@ -9499,6 +10977,75 @@ def add_amazon_url(entry: dict[str, Any]):
     )
     auto_fitment = auto_link_verified_parc_fitment(asin, suggestion)
     return {"ok": True, "asin": asin, "saved": saved, "fetched": fetched, "fitment_suggestion": suggestion, "fitment_evidence": evidence, "auto_fitment": auto_fitment, "warning": warning}
+
+
+@app.post("/api/product/{asin}/refresh-metadata")
+def refresh_product_metadata(asin: str):
+    asin = asin.upper().strip()
+    if not ASIN_RE.fullmatch(asin):
+        raise HTTPException(status_code=400, detail="Invalid ASIN")
+    result = add_amazon_url({"asin": asin, "url": amazon_us_url(asin)})
+    fetched = result.get("fetched") or {}
+    managed_product = vehicle_linkable_asin_catalog().get(asin, {})
+    related_rows = query(
+        "select * from category_related_asin where upper(asin)=? order by coalesce(monthly_revenue,0) desc, id desc",
+        (asin,),
+    )
+
+    def resolved_value(fetched_key: str, product_key: str, related_key: str = "") -> str:
+        candidates = [fetched.get(fetched_key), managed_product.get(product_key)]
+        if related_key:
+            candidates.extend(row.get(related_key) for row in related_rows)
+        return next((str(value).strip() for value in candidates if str(value or "").strip()), "")
+
+    title = resolved_value("amazon_title", "amazon_title", "product_title")
+    brand = resolved_value("brand", "brand", "brand")
+    image_url = resolved_value("image_url", "image_url", "image_url")
+    category_path = resolved_value("category_path", "category_path", "category_path")
+    bullet_points = resolved_value("bullet_points", "bullet_points", "bullet_points")
+    overview = resolved_value("product_description", "notes", "product_overview")
+    intro = overview or bullet_points or title
+    save_values = {
+        "amazon_title": title,
+        "brand": brand,
+        "image_url": image_url,
+        "category_path": category_path,
+        "notes": intro,
+    }
+
+    result["saved"] = upsert_product_edit(asin, save_values)
+    source = "amazon_live" if fetched else "company_asin_library"
+    with db() as conn:
+        conn.execute(
+            """
+            update category_related_asin
+            set product_title=coalesce(nullif(?,''), product_title),
+                brand=coalesce(nullif(?,''), brand),
+                image_url=coalesce(nullif(?,''), image_url),
+                category_path=coalesce(nullif(?,''), category_path),
+                bullet_points=coalesce(nullif(?,''), bullet_points),
+                product_overview=coalesce(nullif(?,''), product_overview),
+                source_url=coalesce(nullif(?,''), source_url)
+            where upper(asin)=?
+            """,
+            (
+                title,
+                brand,
+                image_url,
+                category_path,
+                bullet_points,
+                overview or intro,
+                amazon_us_url(asin),
+                asin,
+            ),
+        )
+    return {
+        **result,
+        "metadata_source": source,
+        "updated_fields": sorted(key for key, value in save_values.items() if value),
+        "has_image": bool(image_url),
+        "has_intro": bool(intro),
+    }
 
 
 @app.post("/api/amazon-url/bulk")
@@ -10070,7 +11617,7 @@ def amazon_opportunity_ranking_v1() -> list[dict[str, Any]]:
             "raw_sample_count": len(annotated),
             "effective_sample_count": len(effective),
             "sample_cr4": row.get("sample_cr4"),
-            "sample_cr3": row.get("sample_cr4"),
+            "sample_cr3": row.get("sample_cr3"),
             "asin_cr4_revenue_share": round(asin_cr4_share * 100, 2) if asin_cr4_share is not None else None,
             "monthly_sales_score": monthly_sales_part,
             "bsr_stability_score": bsr_stability_part,
@@ -10190,10 +11737,7 @@ def hill_category_ranking() -> list[dict[str, Any]]:
             if str(item.get("fulfillment") or "").strip()
         ]
         fba_share = round(sum(1 for value in fulfillment_values if "FBA" in value) / len(fulfillment_values) * 100, 2) if fulfillment_values else None
-        cr3_share = None
-        positive_revenues = sorted([value for value in revenues if value > 0], reverse=True)
-        if positive_revenues and sum(positive_revenues) > 0:
-            cr3_share = round(sum(positive_revenues[:3]) / sum(positive_revenues) * 100, 2)
+        cr3_share = sample_revenue_cr3(annotated).get("sample_cr3")
         ratings = [
             number(item.get("rating")) or number(item.get("rating_avg")) or number(item.get("market_rating"))
             for item in sample_rows
@@ -10394,7 +11938,8 @@ def score_preview(payload: dict[str, Any] | None = None):
 
 @app.get("/api/dashboard")
 def dashboard():
-    product_library = build_product_library()
+    score_rows = calc_scores()
+    product_library = build_product_library(score_rows)
     product_library_asins = {
         str(row.get("asin") or "").upper().strip()
         for row in product_library
@@ -10405,12 +11950,31 @@ def dashboard():
         for row in query("select distinct asin from category_related_asin where coalesce(asin,'')<>''")
         if str(row.get("asin") or "").strip()
     }
+    for row in product_library:
+        asin = str(row.get("asin") or "").upper().strip()
+        row["is_category_sample"] = asin in category_sample_asins
+    explicit_product_rows = [row for row in product_library if row.get("is_explicit_product_record")]
+    visible_product_rows = [row for row in explicit_product_rows if row.get("is_product_library_visible")]
+    explicit_product_asins = {
+        str(row.get("asin") or "").upper().strip()
+        for row in explicit_product_rows
+        if str(row.get("asin") or "").strip()
+    }
+    visible_product_library_asins = {
+        str(row.get("asin") or "").upper().strip()
+        for row in visible_product_rows
+        if str(row.get("asin") or "").strip()
+    }
     counts = {
         "files": query("select count(*) as n from source_files")[0]["n"],
         "products": len(product_library_asins | category_sample_asins),
-        "product_library_asins": len(product_library_asins),
+        "product_library_asins": len(explicit_product_asins),
+        "visible_product_library_asins": len(visible_product_library_asins),
+        "hidden_product_library_asins": len(product_library_asins - visible_product_library_asins),
+        "incomplete_explicit_product_asins": len(explicit_product_asins - visible_product_library_asins),
+        "sample_or_fitment_only_asins": len(product_library_asins - explicit_product_asins),
         "category_sample_asins": len(category_sample_asins),
-        "asin_overlap": len(product_library_asins & category_sample_asins),
+        "asin_overlap": len(visible_product_library_asins & category_sample_asins),
         "manual": query("select count(distinct asin) as n from manual_entries where asin<>''")[0]["n"],
         "core_data": query("select count(*) as n from core_data_entries")[0]["n"],
         "text_entries": query("select count(distinct asin) as n from text_entries where asin<>''")[0]["n"],
@@ -10427,17 +11991,17 @@ def dashboard():
     return {
         "counts": counts,
         "score_weights": current_score_weights(),
-        "ranking": ranking_view("opportunity")[:100],
-        "product_library": product_library,
+        "ranking": score_rows[:100],
+        "product_library": visible_product_rows,
         "files": query("select file_name,file_type,size_bytes,imported_at from source_files order by imported_at desc limit 200"),
         "ocr": query("select file_name,text_count,avg_confidence,asins,prices,bsr_values,imported_at from ocr_summary order by imported_at desc limit 100"),
         "manual": query("select * from manual_entries order by created_at desc limit 100"),
         "core_data": query("select * from core_data_entries order by created_at desc limit 200"),
         "text_entries": query("select * from text_entries order by created_at desc limit 100"),
         "vehicles": vehicle_options(),
-        "vehicle_library": vehicle_library_from_fitments(),
+        "vehicle_library": vehicle_library_from_fitments(product_library),
         "platforms": platform_options(),
-        "platform_library": platform_library_from_fitments(),
+        "platform_library": platform_library_from_fitments(product_library),
         "score_history": query("select * from score_history order by score_date desc, rank_no asc limit 100"),
         "score_standards": score_standard_rows(),
         "score_samples": query("select * from amazon_score_samples order by created_at desc limit 100"),

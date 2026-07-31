@@ -289,6 +289,40 @@ def upsert_fitment(conn: sqlite3.Connection, asin: str, row: dict, vehicle_id: i
     return int(conn.execute("select last_insert_rowid()").fetchone()[0]), True
 
 
+def upsert_variation_vehicle_link(conn: sqlite3.Connection, row: dict, vehicle_id: int) -> None:
+    source_asin = row["source_asin"]
+    matched_asin = row["matched_asin"] or source_asin
+    if not source_asin or not matched_asin:
+        return
+    stamp = now()
+    note = f"{row['product_brand']} {row['product']} variation match. {row['variant_note']}"
+    conn.execute(
+        """
+        insert into asin_variation_vehicle_links(
+            source_asin,matched_asin,vehicle_id,relation_type,relation_status,
+            fitment_source,fitment_note,created_at,updated_at
+        ) values(?,?,?,?,?,?,?,?,?)
+        on conflict(source_asin,matched_asin,vehicle_id) do update set
+            relation_type=excluded.relation_type,
+            relation_status=excluded.relation_status,
+            fitment_source=excluded.fitment_source,
+            fitment_note=excluded.fitment_note,
+            updated_at=excluded.updated_at
+        """,
+        (
+            source_asin,
+            matched_asin,
+            vehicle_id,
+            "matched_variant_candidate",
+            "direct" if source_asin == matched_asin else "candidate",
+            "4-ASIN fitment summary",
+            note,
+            stamp,
+            stamp,
+        ),
+    )
+
+
 def ensure_aliases(conn: sqlite3.Connection) -> int:
     aliases = [
         ("F150", "Ford", "F-150", "vehicle_alias", 0.95, "Common spelling for Ford F-150."),
@@ -341,19 +375,20 @@ def preview() -> dict:
         ).fetchone()
         if vehicle:
             existing_vehicle += 1
-            for asin in row["asins"]:
-                fit = conn.execute(
-                    "select id from asin_fitments where upper(asin)=? and vehicle_id=? limit 1",
-                    (asin, vehicle["id"]),
-                ).fetchone()
-                if fit:
-                    existing_fitment += 1
+            direct_asin = row["matched_asin"] or row["source_asin"]
+            fit = conn.execute(
+                "select id from asin_fitments where upper(asin)=? and vehicle_id=? limit 1",
+                (direct_asin, vehicle["id"]),
+            ).fetchone()
+            if fit:
+                existing_fitment += 1
     return {
         "source_file": str(SOURCE_PATH),
         "rows_after_vehicle_split": len(rows),
         "source_rows": len(pd.read_excel(SOURCE_PATH, dtype=str).fillna("")),
         "source_asins": sorted({row["source_asin"] for row in rows}),
-        "all_asins_to_link": len({asin for row in rows for asin in row["asins"]}),
+        "direct_matched_asins": len({row["matched_asin"] or row["source_asin"] for row in rows}),
+        "variation_family_sources": len({row["source_asin"] for row in rows}),
         "vehicle_pairs": len({(row.get("make"), row.get("model"), row.get("year_start"), row.get("year_end")) for row in rows if not row.get("error")}),
         "existing_vehicle_row_matches": existing_vehicle,
         "existing_fitment_matches": existing_fitment,
@@ -368,7 +403,13 @@ def apply_import() -> dict:
         return {"ok": False, "errors": errors}
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     backup = BACKUP_DIR / f"backup_before_4asin_vehicle_fitments_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sqlite"
-    shutil.copy2(DB_PATH, backup)
+    source_conn = sqlite3.connect(DB_PATH)
+    backup_conn = sqlite3.connect(backup)
+    try:
+        source_conn.backup(backup_conn)
+    finally:
+        backup_conn.close()
+        source_conn.close()
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     result = {
@@ -380,18 +421,42 @@ def apply_import() -> dict:
         "reused_vehicles": 0,
         "created_fitments": 0,
         "updated_fitments": 0,
+        "variation_links": 0,
         "alias_upserts": 0,
         "source_asins": sorted({row["source_asin"] for row in rows}),
     }
     try:
-        with conn:
-            result["alias_upserts"] = ensure_aliases(conn)
-            for row in rows:
-                vehicle_id, vehicle_created = find_or_create_vehicle(conn, row)
-                result["created_vehicles" if vehicle_created else "reused_vehicles"] += 1
-                for asin in row["asins"]:
-                    _, fitment_created = upsert_fitment(conn, asin, row, vehicle_id)
-                    result["created_fitments" if fitment_created else "updated_fitments"] += 1
+        conn.execute("begin immediate")
+        conn.execute(
+            """
+            create table if not exists asin_variation_vehicle_links(
+                id integer primary key autoincrement,
+                source_asin text not null,
+                matched_asin text not null,
+                vehicle_id integer not null,
+                relation_type text default 'matched_variant_candidate',
+                relation_status text default 'candidate',
+                fitment_source text,
+                fitment_note text,
+                created_at text,
+                updated_at text,
+                unique(source_asin, matched_asin, vehicle_id)
+            )
+            """
+        )
+        result["alias_upserts"] = ensure_aliases(conn)
+        for row in rows:
+            vehicle_id, vehicle_created = find_or_create_vehicle(conn, row)
+            result["created_vehicles" if vehicle_created else "reused_vehicles"] += 1
+            direct_asin = row["matched_asin"] or row["source_asin"]
+            _, fitment_created = upsert_fitment(conn, direct_asin, row, vehicle_id)
+            result["created_fitments" if fitment_created else "updated_fitments"] += 1
+            upsert_variation_vehicle_link(conn, row, vehicle_id)
+            result["variation_links"] += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     return result

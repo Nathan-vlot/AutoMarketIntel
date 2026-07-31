@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.1-stable - 2026-07-31
+
+V1.1-stable is the dual-platform migration and market-data consolidation release.
+
+### Added
+
+- Independent Windows and Intel Mac runtime environments: `.venv-win` and `.venv-mac`.
+- One-click Intel Mac installation, startup, and shutdown scripts.
+- Unified Windows / Intel Mac operating and migration guide.
+- Vehicle and engine-platform fitment normalization tools.
+- Category secondary-market classification and fitment maintenance tools.
+- Seller-origin enrichment, category sales export, and project review data outputs.
+
+### Changed
+
+- Local access now defaults to `127.0.0.1:8000` so network changes do not break startup.
+- Category opportunity metrics, concentration, price bands, and market-share displays use the retained effective sample set.
+- Product-library display and ASIN fitment presentation were simplified.
+- Engine platforms were consolidated into clearer SBC, LT, LS, and GM cylinder-deactivation families.
+- Runtime data and virtual environments are excluded from source control and kept in the migration package.
+
+### Data Safety
+
+- Production database remains `data/production/prod.sqlite`.
+- A verified migration snapshot is stored at `data/migration_snapshot/prod_mac_intel_migration_20260731.sqlite`.
+- The migration folder is intended for transfer and stopped-system backup; run a local copy on the active computer.
+- Windows and Mac must not write to the same OneDrive-hosted SQLite database at the same time.
+
 ## v1.0-stable - 2026-07-14
 
 V1.0-stable marks the first stable operating version of the North America automotive aftermarket product selection system.

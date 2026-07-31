@@ -1,4 +1,6 @@
 .venv/
+.venv-win/
+.venv-mac/
 venv/
 env/
 __pycache__/
@@ -19,6 +21,8 @@ data/exports/*
 data/outputs/
 data/version_backups/
 data/backups/
+data/migration_snapshot/
+data/tmp/
 data/*.zip
 data/archive/*
 data/database/*.sqlite
@@ -32,8 +36,10 @@ data/database/*.sqlite-*
 
 # Logs and local run artifacts
 *.log
+.automarket.pid
 init_log.txt
 _run_log.txt
+outputs/
 
 # OS/editor noise
 .DS_Store

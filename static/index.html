@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>改装产品选品工作台</title>
-  <link rel="stylesheet" href="/static/style.css?v=hill-score-skill-20260710" />
+  <link rel="stylesheet" href="/static/style.css?v=fitment-evidence-cleanup-v1-20260715" />
 </head>
 <body>
   <div id="authOverlay" class="authOverlay hidden">
@@ -344,8 +344,8 @@
       <section class="fitmentSuggestionPanel">
         <div class="detailHeader compactHeader">
           <div>
-            <h3>系统建议适配判断</h3>
-            <p class="hint">仅作为候选证据展示；确认前不会写入车型库或发动机适配库。</p>
+            <h3>系统候选适配（辅助）</h3>
+            <p class="hint">已有关联时自动合并并收起；只有真正未处理的候选才需要人工确认。</p>
           </div>
         </div>
         <div id="fitmentSuggestionBox"></div>
@@ -373,6 +373,11 @@
         </div>
         <h3>当前 ASIN 已适配对象</h3>
         <div id="platformFitmentTable"></div>
+        <details id="variationCandidateSection" class="platformDetailSection hidden">
+          <summary>变体家庭车型线索 <span id="variationCandidateCount">0</span></summary>
+          <p class="hint compactHint">来源 ASIN 与 matched ASIN 的关系只是公司 AI 匹配线索，不等同于已验证 Amazon 父子体。未入库子体不计销量。</p>
+          <div id="variationCandidateTable"></div>
+        </details>
       </section>
       <div id="platformFitmentModal" class="modalOverlay hidden">
         <div class="modalPanel vehiclePickerModal">
@@ -682,7 +687,7 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=hill-score-skill-20260710"></script>
+  <script src="/static/app.js?v=brand-revenue-share-v2-20260728"></script>
 </body>
 </html>
 
